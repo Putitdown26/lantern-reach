@@ -14346,14 +14346,12 @@ function finishServers(out){ const st = spotState(); for (const s of out){ s.bur
 // ---------- the dive ----------
 const DIVE = {on: false};
 window.addEventListener('keydown', e => { if (DIVE.on && e.key === 'Escape'){ e.stopPropagation(); diveEnd('out'); } }, true);
-function openDive(srv){
+function openDive(srv, direct){
   if (DIVE.on || $('dive')) return;
   if (srv.done()) return netLog(srv.n.toUpperCase(), srv.once ? 'Already in. Nothing more here.' : 'Already done. Come back in a few days.', 'sys');
   if (srv.burnt) return netLog('SPIRE · SECURITY', srv.n + ' traced you today. It is watching for you until tomorrow.', 'warn');
-  if (!G.rig && !((HULLS[G.hull].perk || {}).hack)){ openPanel('No rig', body => { body.appendChild(para('You need a hacking rig to connect to a server, and you don\'t have one.'));
-    body.appendChild(h('div', {class: 'note'}, 'Someone at Haldane may be keeping one for you. Slicers at Vesk Hollow and Gallow Point sell them too.')); }); return; }
-  if (hackLevel() < srv.lvl){ openPanel('Security too high', body => { body.appendChild(para(srv.n + ' is security level ' + srv.lvl + '. Your hacking level is ' + hackLevel() + '.'));
-    body.appendChild(h('div', {class: 'note'}, 'Hacking level = your Hacking skill (' + ((G.skills && G.skills.hacking) || 0) + ') + your rig (' + (RIGS[G.rig] ? RIGS[G.rig].n : 'none') + ', +' + Math.max(0, G.rig - 1) + '). Train Hacking on the pilot screen when you have a skill point, or buy a better rig at Vesk Hollow or Gallow Point.')); }); return; }
+  if (!direct) return diveBrief(srv);
+  if (!diveReady(srv).ok) return diveBrief(srv);
   Object.assign(DIVE, {on: true, srv, i: 0, t: 0, ice: null, msg: '', id: (DIVE.id || 0) + 1, blocked: false, wait: false}); sfx('click');
   const el = h('div', {id: 'dive'},
     h('div', {class: 'dvhead'}, h('div', {class: 'dvname'}, h('b', {}, srv.n), h('span', {}, 'Level ' + srv.lvl + ' of 5')),
@@ -14368,6 +14366,29 @@ function openDive(srv){
   const out = $('dvout'), bye = e => { e.preventDefault(); e.stopPropagation(); diveEnd('out'); }; out.addEventListener('click', bye); out.addEventListener('touchend', bye, {passive: false});
   $('dvcv').addEventListener('pointerdown', () => { if (DIVE.ice && DIVE.ice.tap && !DIVE.blocked) DIVE.ice.tap(); });
   diveLayer();
+}
+// ---------- before you connect: what this server needs, what you have, and how hacking works ----------
+function diveNeeds(srv){ const need = {crack: 0, phase: 0, ghost: 0}; srv.ice.forEach((x, i) => { if (x === 'wall' && i === srv.ice.indexOf('wall') && srv.skip) return; need[ICE_CHIP[x]]++; }); return need; }
+function diveReady(srv){ const rig = !!(G.rig || (HULLS[G.hull].perk || {}).hack), lvl = hackLevel() >= srv.lvl, need = diveNeeds(srv), keys = Object.keys(need).every(k => chips(k) >= need[k]);
+  return {rig, lvl, keys, need, ok: rig && lvl && keys}; }
+function diveBrief(srv){
+  const R = diveReady(srv), sk = (G.skills && G.skills.hacking) || 0, rb = Math.max(0, (G.rig || 0) - 1);
+  openPanel(srv.n + ' · level ' + srv.lvl, body => {
+    body.appendChild(h('div', {class: 'sub'}, srv.desc));
+    const row = (ok, t, how) => h('div', {class: 'item'}, h('div', {}, h('b', {style: 'color:' + (ok ? '#7fe0d0' : '#ff8a6a')}, ok ? '✓ ' : '✗ '), t), how && !ok ? h('div', {class: 'sub'}, how) : null);
+    body.appendChild(h('h3', {}, 'What you need'));
+    body.appendChild(row(R.rig, 'A hacking rig' + (R.rig ? '' : ': you have none'), 'MARGIN at Ostra lends one during the story. Slicers sell them at Vesk (Needle\'s rack) and Gallow (Data fence).'));
+    body.appendChild(row(R.lvl, 'Hacking level ' + srv.lvl + ': yours is ' + hackLevel() + ' (Hacking skill ' + sk + ' + rig ' + rb + ')',
+      'To raise it: spend skill points on Hacking (Pilot screen; you get points as your rank goes up), or buy a better rig at Vesk or Gallow: Slicer rig +1 (3,800 cr), Black rig +2 (9,500 cr).'));
+    const parts = Object.keys(R.need).filter(k => R.need[k]).map(k => R.need[k] + ' ' + CHIPS[k].n.toLowerCase() + (R.need[k] > 1 ? 's' : '') + ' (have ' + chips(k) + ')');
+    body.appendChild(row(R.keys, 'One key per layer: ' + parts.join(', '), 'Buy them from the slicers at Vesk and Gallow. You also find them in server cores and in wrecks. Bring a spare: too many mistakes burn a key out.'));
+    body.appendChild(h('h3', {}, 'How it works'));
+    for (const t of ['This server has ' + srv.ice.length + ' layer' + (srv.ice.length > 1 ? 's' : '') + ': ' + srv.ice.map(x => ICE_NAMES[x].toLowerCase()).join(', ') + '. Each one is a short puzzle. Press START when you are ready.',
+      'Wall: guess a code. Gate: match a wave. Sentry: tap when the beam is in the gap.',
+      'Get through them all to reach the core and take what is inside.',
+      'The trace bar fills while you work. If it reaches 100%, you are thrown out and locked out until tomorrow.']) body.appendChild(h('div', {class: 'note'}, t));
+    body.appendChild(h('div', {class: 'btnrow'}, R.ok ? h('button', {class: 'b big', onclick: () => { closePanel(); openDive(srv, true); }}, 'Connect') : h('button', {class: 'b big', disabled: ''}, 'Not ready yet'), h('button', {onclick: closePanel}, 'Close')));
+  });
 }
 function diveTraceRate(){ return DIVE.blocked ? 0 : (0.45 + DIVE.srv.lvl * 0.4) * (1 - 0.18 * prog('bounce')); }   // % a second
 function divePenalty(n, why){ NET.trace = Math.min(100, NET.trace + n); DIVE.flash = 1; sfx('bad'); diveSay(why + ' Trace +' + Math.round(n) + '%.', 'bad'); if (NET.trace >= 100) diveEnd('traced'); }
