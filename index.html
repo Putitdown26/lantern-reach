@@ -6512,6 +6512,7 @@ function spaceUpdate(dtReal){
     }
   }
   dt *= S.ts; S.t += dt;
+  if (S.auto && (KEYS.ArrowUp||KEYS.KeyW||KEYS.ArrowDown||KEYS.KeyS||KEYS.ArrowLeft||KEYS.KeyA||KEYS.ArrowRight||KEYS.KeyD||Math.abs(CTRL.pitch)>0.35||Math.abs(CTRL.yaw)>0.35)){ S.auto = null; S.autoEnt = null; msg('Autopilot off: you have the controls.','#9fe8ff'); }
   // player rotation
   if (!S.auto){
     const k = st.turn * dt * (S.hangT>0 ? 0.65 : 1);
@@ -6661,10 +6662,8 @@ function toggleAuto(){
   const nearGate = vdist(P.pos,S.gate.pos) < 900;
   const tg = S.target && !S.target.dead && (S.target.kind==='site' || S.target.kind==='can' || (S.target.kind==='ship' && S.target.side!=='hostile')) && vdist(P.pos, S.target.pos) > 600 ? S.target : null;
   if (!S.auto && tg){ S.auto = 'target'; S.autoEnt = tg; msg('Autopilot engaged → '+tg.name,'#9fe8ff'); sfx('click'); return; }
-  if (S.auto==='target'){ S.auto = null; msg('Autopilot off.','#9fe8ff'); sfx('click'); return; }
-  if (!S.auto) S.auto = (!S.station || nearStation) ? 'gate' : nearGate ? 'station' : 'station';
-  else if (S.auto==='station') S.auto = nearGate ? null : 'gate';
-  else S.auto = (S.station && !nearStation) ? 'station' : null;
+  if (S.auto){ S.auto = null; S.autoEnt = null; CTRL.thr = Math.min(CTRL.thr, 0.4); msg('Autopilot off.','#9fe8ff'); sfx('click'); return; }   // tapping it again always cancels
+  S.auto = (!S.station || nearStation) ? 'gate' : 'station';
   msg(S.auto ? 'Autopilot engaged → '+(S.auto==='station'?S.station.name:'Lantern') : 'Autopilot off.','#9fe8ff');
   sfx('click');
 }
@@ -13670,6 +13669,7 @@ function teodorDef(){
 function netChannel(name, sys){
   const pay = (n, then) => () => { if (G.credits < n){ toast('Not enough credits', 'bad'); return 'hi'; } addCredits(-n); return then && then(); };
   const listen = pay(15, () => { setTimeout(netIntercept, 300); return 'rumor'; });
+  let last = {k: 'note', t: ''}; const keep = () => { if (last.t){ logAdd(last.k, last.t, name + ', ' + SYSTEMS[sys].st); toast('Saved to your log', 'good'); } return 'saved'; };
   const round = pay(60, () => { rep(SYSTEMS[sys].fac, 1, true); for (let i = 0; i < 2; i++) setTimeout(netIntercept, 600 + i * 1800); return 'round'; });
   return {n: name, role: 'Public channel host', c: '#e0a96d', start: () => 'hi', N: {
     hi: {t: () => name + ' runs ' + SYSTEMS[sys].st + '\'s public channel: gossip, deals and complaints from every ship tied up here. What do you want from it?', o: [
@@ -13679,11 +13679,12 @@ function netChannel(name, sys){
       ['Anything about things out in the dark? (40 cr)', 'deep', pay(40)],
       ['Where\'s the money in trade right now?', 'tip'],
       ['Disconnect.', null]]},
-    rumor: {t: () => 'A private thread, unlocked: "' + pick(RUMORS) + '" Something else is coming through on the feed.', o: [['More (15 cr)', 'rumor', listen], ['Back.', 'hi']]},
+    rumor: {t: () => { const r = pick(RUMORS); last = {k: 'note', t: r}; return 'A private thread, unlocked: "' + r + '" Something else is coming through on the feed.'; }, o: [['Save it to your log.', 'saved', keep], ['More (15 cr)', 'rumor', listen], ['Back.', 'hi']]},
     round: {t: () => 'Your name heads the channel for an hour. Ships that never talk start talking: watch the feed.', o: [['Back.', 'hi']]},
-    hint: {t: () => '"' + storyHint() + '"', o: [['Back.', 'hi']]},
-    deep: {t: () => '"' + exRumour() + '"', o: [['Back.', 'hi']]},
-    tip: {t: () => '"' + tradeTip(sys) + '"', o: [['Back.', 'hi']]}}};
+    hint: {t: () => { const r = storyHint(); last = {k: 'lead', t: r}; return '"' + r + '"'; }, o: [['Save it to your log.', 'saved', keep], ['Back.', 'hi']]},
+    deep: {t: () => { const r = exRumour(); last = {k: 'lead', t: r}; return '"' + r + '"'; }, o: [['Save it to your log.', 'saved', keep], ['Back.', 'hi']]},
+    tip: {t: () => { const r = tradeTip(sys); last = {k: 'trade', t: r}; return '"' + r + '"'; }, o: [['Save it to your log.', 'saved', keep], ['Back.', 'hi']]},
+    saved: {t: () => 'Saved to your ship\'s log (LOG, ' + ({trade: 'Trade', lead: 'Leads', note: 'Notes'}[last.k] || 'Notes') + ').', o: [['Back.', 'hi'], ['Disconnect.', null]]}}};
 }
 function hostDef(sys){
   const N0 = NET_NODE[sys];
@@ -13774,7 +13775,7 @@ function netBuild(){
   const node = NET_NODE[NET.sys];
   const root = h('div', {id: 'net'},
     h('div', {class: 'nethead'}, h('div', {class: 'netnode'}, h('b', {}, node.name), h('span', {}, node.motto)), h('div', {class: 'netme', id: 'netme'})),
-    h('div', {class: 'netbar'}, ...[['PILOT', () => openPilot('pilot')], ['SHIP', () => openPilot('ship')], ['JOURNAL', () => openPilot('log')], ['JOBS', () => openPilot('jobs')], ['LOG', () => openShipLog()], ['MAP', () => openMap(false)], ['☰', () => openMenu()]].map(([l, f]) => h('button', {onclick: () => { sfx('click'); f(); }}, l))),
+    h('div', {class: 'netbar'}, ...[['PILOT', () => openPilot('pilot')], ['SHIP', () => openPilot('ship')], ['JOURNAL', () => openPilot('log')], ['CONTRACTS', () => openPilot('jobs')], ['LOG', () => openShipLog()], ['MAP', () => openMap(false)], ['☰', () => openMenu()]].map(([l, f]) => h('button', {onclick: () => { sfx('click'); f(); }}, l))),
     h('div', {class: 'netcam'}, h('canvas', {id: 'netcv'}), h('div', {class: 'netscan'}), h('div', {class: 'netcamlbl', id: 'netcamlbl'})),
     h('div', {class: 'netsub', id: 'netsub', role: 'button', onclick: () => { sfx('click'); netLogOpen(true); }}),
     h('div', {class: 'netside', id: 'netside'}, h('div', {class: 'netlogh'}, h('b', {}, 'COMMS'), h('button', {class: 'netx', onclick: () => { sfx('click'); netLogOpen(false); }}, '✕')), h('div', {id: 'netbody'})));
@@ -13786,10 +13787,10 @@ function netBuild(){
 function netLogOpen(on){ NET.logOpen = on; const s2 = $('netside'); if (s2) s2.classList.toggle('open', on); NET.unread = 0; netRender(); }
 function netRender(){
   if (!NET.on || !$('net')) return;
-  const me = $('netme'); if (me) me.innerHTML = '<b>' + esc(G.pilot || 'Pilot') + '</b><span>' + fmt(G.credits) + ' cr · hold ' + cargoUsed() + '/' + shipStats().cargo + (G.heat ? ' · heat ' + G.heat : '') + '</span><div class="nettrace"><i style="width:' + NET.trace + '%"></i></div>';
+  const me = $('netme'); if (me) me.innerHTML = '<b>' + esc(G.pilot || 'Pilot') + '</b><span>Day ' + (G.day || 1) + ' · ' + fmt(G.credits) + ' cr · hold ' + cargoUsed() + '/' + shipStats().cargo + (G.heat ? ' · heat ' + G.heat : '') + '</span><div class="nettrace"><i style="width:' + NET.trace + '%"></i></div>';
   netGraph(true);
   const body = $('netbody'); body.innerHTML = '';
-  const saveBtn = f => { if (f.cls !== 'ic' && !f.intel) return null; if (!f.intel) f.intel = {k: 'note', title: f.text.replace(/^"|"$/g, '')};
+  const saveBtn = f => { if (!f.intel) f.intel = {k: /cheap|pays?\b|price|sell|buy|\bcr\b|market/i.test(f.text) ? 'trade' : 'note', title: f.text.replace(/^"|"$/g, '')};   // anything on the feed can go in the log
     return logHas(f.intel.title) ? h('span', {class: 'nm-saved'}, '✓ IN LOG') : h('button', {class: 'nm-save', onclick: e => { e.stopPropagation(); saveIntel(f); }}, '＋ SAVE ' + ({code: 'CODE', lead: 'LEAD', trade: 'TIP', note: 'NOTE'}[f.intel.k] || '')); };
   const disBtn = f => h('button', {class: 'nm-save nm-dis', onclick: e => { e.stopPropagation(); NET.feed = NET.feed.filter(x => x !== f); sfx('click'); netRender(); }}, '✕ DISMISS');
   for (const f of NET.feed) body.appendChild(h('div', {class: 'netmsg ' + f.cls}, h('div', {class: 'nm-h'}, h('b', {}, f.who), h('span', {}, f.at)), h('div', {class: 'nm-t'}, f.text), h('div', {class: 'nm-btns'}, saveBtn(f), disBtn(f))));
@@ -13809,7 +13810,7 @@ function netGraph(force){
   const T = TRADERS[NET.sys] || {}, has = k => ST && ST.npcs.some(n => n.shop === k), talkTo = k => () => { const q = ST.npcs.find(n => n.shop === k); if (q) openDialog(q.def); };
   for (const [k, g, d, f] of [['K', 'credit', 'Exchange', openMarket], ['O', 'gun', 'Outfitter', openOutfitter], ['S', 'ship', 'Shipyard', openShipyard], ['m', 'crate', 'Corner shop', talkTo('m')], ['F', 'crate', 'Fence', talkTo('F')]])
     if (k === 'K' || has(k)) out.push({label: d, sub: (T[k] && T[k].shop) || '', kind: g, grp: 'trade', go: f});
-  out.push({label: 'Jobs board', sub: 'contracts', kind: 'contract', grp: 'trade', go: openJobs});
+  out.push({label: 'Contracts', sub: 'the board', kind: 'contract', grp: 'trade', go: openJobs});
   if (typeof ECO_ON !== 'undefined' && ECO_ON) out.push({label: 'Business', sub: 'claims, refinery, hangar, bank' + (G.stage === 'n4' || G.stage === 'n5' ? ', the ark' : ''), kind: 'crate', grp: 'trade', go: () => openBusiness()});
   if (SYSTEMS[NET.sys].bm) out.push({label: NET.sys === 'vesk' ? 'Needle\'s rack' : 'Data fence', short: NET.sys === 'vesk' ? 'Needle' : 'Data fence', sub: 'chips, rigs and programs for hacking', kind: 'chip', grp: 'trade', go: openRack});
   out.push({label: 'Directory', sub: 'names you know, and where their records live', kind: 'page', grp: 'sys', go: openDirectory});
@@ -13822,7 +13823,7 @@ function netGraph(force){
   NET.nodes = out; if (sel){ const j = out.findIndex(n => n.label === sel); NET.sel = j; }
   return out;
 }
-const NET_BR = [['people', 'VOICES', 'voice', 'people you can reach'], ['trade', 'TRADE', 'credit', 'markets, ships, jobs'], ['sys', 'SERVERS', 'server', 'systems you can hack']];
+const NET_BR = [['people', 'VOICES', 'voice', 'people you can reach'], ['trade', 'TRADE', 'credit', 'markets, ships, contracts'], ['sys', 'SERVERS', 'server', 'systems you can hack']];
 // what is on screen now: at the top, SPIRE and its branches (and MOTH); in a branch, its nodes round it and SPIRE to go back
 function netVis(W, H){
   const N = NET.nodes, cx = W / 2, cy = H * 0.5, small = W < 520, rx = Math.min(W * 0.36, H * 0.6), ry = Math.min(H * 0.33, W * 0.5), out = [];
@@ -16867,7 +16868,7 @@ function openPilot(tab){
       }
       body.appendChild(h('div',{class:'note'}, 'Concord below -30: you are wanted. Red Talon at 30+: raiders leave you alone. Low standing can bar you from docking.'));
     } else if (t==='jobs'){
-      if (!G.missions.length) body.appendChild(h('div',{class:'note'},'No active contracts. Find work on station job boards.'));
+      if (!G.missions.length) body.appendChild(h('div',{class:'note'},'No active contracts. Find work on the contracts board at any hub.'));
       for (const m of G.missions) body.appendChild(missionItem(m, true));
       const side = [];
       if (G.flags.sqArno===1) side.push('Destroy 6 Red Talon ships for Lt. Fiske (Haldane): '+(G.kills.talon-G.flags.arnoBase)+'/6');
@@ -16937,7 +16938,7 @@ function openBackup(){
 function openHelp(flight){
   openPanel(flight?'Flight controls':'How to play', body => {
     if (!flight && typeof NINE !== 'undefined' && NINE){ body.appendChild(para("Nobody has lived on a planet for two hundred years. The Drift lives aboard ships, and you're one of them: a salvager with a chart fragment that points at a ninth world. Follow the objective (Pilot ▸ Journal), or ignore it and make a living. The story ends if you want it to; the Drift goes on either way.\n\n" +
-      "HUBS: you never leave your ship. Dock and you're connected to the hub's mind: tap a branch to open it. VOICES are people you can talk to, TRADE is the market, shipyard, outfitter, jobs board and your Business, SERVERS are systems you can hack.\n\n" +
+      "HUBS: you never leave your ship. Dock and you're connected to the hub's mind: tap a branch to open it. VOICES are people you can talk to, TRADE is the market, shipyard, outfitter, contracts and your Business, SERVERS are systems you can hack.\n\n" +
       "MONEY: buy where goods are made and sell where they're missed. Contracts pay on delivery. Comms intercepts carry tips, codes and leads: save the useful ones to your log, dismiss the rest.\n\n" +
       "BUSINESS: buy a claim (rock, ice, gas or methane), hire a crew with the kit to match, keep them fed, and let a hauling contract sell the output. Store ships in hangars, hire captains to run routes, borrow from the Meridian bank, build an outpost.\n\n" +
       "HACKING: you need a rig and chips. Each layer of ICE uses a chip; higher-level servers need more skill. Records lead to people, banks, dirt and caches across the system.\n\n" +
@@ -17106,8 +17107,7 @@ function openShipyard(){
     if (sel.mine && G.quirk) body.appendChild(h('div', {class: 'sub warn'}, 'Quirk: ' + G.quirk.n + ' (' + G.quirk.d + ').'));
     body.appendChild(h('div', {class: 'sub'}, H.d));
     // its cockpit
-    { const cw = Math.min(vw, 420), ck = h('canvas', {width: String(Math.round(cw * dpr)), height: String(Math.round(cw * 0.15 * dpr)), style: 'width:' + cw + 'px;height:' + Math.round(cw * 0.15) + 'px;display:block;margin:6px 0 2px;border-radius:6px;background:#0a0908;'});
-      body.appendChild(h('div', {class: 'note', style: 'margin-top:6px;'}, 'Cockpit')); body.appendChild(ck); requestAnimationFrame(() => yardCockpit(ck, sel.k)); }
+    // (the cockpit preview is gone: it was the same dash on every ship)
     // buy, or look after your own ship
     if (!sel.mine){
       let why = ''; if (H.req) for (const f in H.req) if (G.rep[f] < H.req[f]) why = 'Needs ' + FACTIONS[f].n + ' standing ' + H.req[f] + '+';
@@ -17849,6 +17849,52 @@ function hahnModelFor(e){
   return null;
 }
 
+// ---------- the title screen, with the same models as the game ----------
+// The brass Lantern ring with its amber glow, a Haldane hub far off, and a Halcyon carrier crossing slowly.
+let TT3 = null;
+function titleThree(ctx, W, H){
+  if (!ECO_ON || typeof THREE === 'undefined' || typeof SHIP_MODELS === 'undefined' || !SHIP_MODELS.HL_ring) return false;
+  if (TT3 && TT3.failed) return false;
+  if (!TT3){
+    try {
+      const cv = document.createElement('canvas'), r = new THREE.WebGLRenderer({canvas: cv, antialias: true, alpha: true, powerPreference: 'high-performance'});
+      r.setClearColor(0x000000, 0); r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.6;
+      const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(52, 1, 5, 40000);
+      const sun = new THREE.DirectionalLight(0xffe2b8, 3.4); sun.position.set(-0.55, 0.45, 0.35); scene.add(sun);
+      const rim = new THREE.DirectionalLight(0x7f96c8, 1.1); rim.position.set(0.6, -0.2, -0.8); scene.add(rim);
+      scene.add(new THREE.AmbientLight(0x3a3e48, 1.1));
+      const ring = hahnPart('HL_ring', '#ffffff', 2.4), lantern = new THREE.Group();
+      if (!ring) throw new Error('no ring'); ring.rotation.y = Math.PI / 2; lantern.add(ring);
+      lantern.add(new THREE.Mesh(new THREE.SphereGeometry(2.9, 40, 10), new THREE.MeshBasicMaterial({color: 0xffb050, transparent: true, opacity: 0.05, blending: THREE.AdditiveBlending, depthWrite: false})));
+      lantern.scale.setScalar(30); scene.add(lantern);
+      const hub = new THREE.Group(), hin = new THREE.Group();
+      for (const [nm] of HUB_STATION.haldane){ const q = hahnPart(nm, '#e8e4dc', 1.2); if (q) hin.add(q); }
+      const bb = new THREE.Box3().setFromObject(hin), sz = bb.getSize(new THREE.Vector3()); hin.position.sub(bb.getCenter(new THREE.Vector3()));
+      hub.add(hin); hub.scale.setScalar(520 / Math.max(sz.x, sz.y, sz.z, 0.01)); scene.add(hub);
+      const ship = new THREE.Group(), sp = hahnPart('H_carrier03', '#d8ccb0', 1.6);
+      if (sp){ const b2 = new THREE.Box3().setFromObject(sp), s2 = b2.getSize(new THREE.Vector3()); sp.position.sub(b2.getCenter(new THREE.Vector3())); ship.add(sp); ship.scale.setScalar(70 / Math.max(s2.x, s2.y, s2.z, 0.01)); scene.add(ship); }
+      TT3 = {r, cv, scene, cam, lantern, hub, ship, w: 0, h: 0};
+    } catch (e){ TT3 = {failed: true}; console.warn('title 3D unavailable', e); return false; }
+  }
+  const T = TT3, dpr = Math.min(2, window.devicePixelRatio || 1);
+  if (T.w !== W || T.h !== H){ T.r.setPixelRatio(dpr); T.r.setSize(W, H, false); T.cam.aspect = W / H; T.cam.updateProjectionMatrix(); T.w = W; T.h = H; }
+  const t = TITLE_T, wide = W / H, tall = wide < 1;
+  // the camera drifts a little, as the 2D one did
+  T.cam.position.set(0, 0, 0); T.cam.lookAt(Math.sin(t * 0.03) * 0.06, 0.03 + Math.sin(t * 0.021) * 0.015, -1);
+  // on a phone the ring sits lower, under the title and buttons; on a wide screen to the right
+  T.lantern.position.set(tall ? 150 : 300 + (wide - 1.6) * 260, tall ? -390 : 30, tall ? -1350 : -1000);
+  T.lantern.rotation.set(0.15, -0.55 + Math.sin(t * 0.05) * 0.04, 0.3 + t * 0.01);
+  T.hub.position.set(tall ? 1100 : 4200 + (wide - 1.6) * 1500, tall ? 3000 : 1800, -7500); T.hub.rotation.set(0.25, 0.6 + t * 0.01, 0.1);
+  const k = (t * 0.018) % 1; T.ship.position.set((tall ? -420 : -1100) + k * (tall ? 840 : 2600), (tall ? -150 : -60) + Math.sin(k * 6) * 10, -700); T.ship.rotation.set(0, Math.PI / 2 + 0.12, 0);
+  // the Lantern's light behind the ring
+  const gp = T.lantern.position.clone().project(T.cam);
+  if (gp.z < 1){ const x = (gp.x + 1) / 2 * W, y = (1 - gp.y) / 2 * H, R = 30 * 6.5 * (H / 2) / Math.tan(T.cam.fov * Math.PI / 360) / -T.lantern.position.z, pul = 0.5 + 0.08 * Math.sin(t * 1.7);
+    const g = ctx.createRadialGradient(x, y, 0, x, y, R * 1.9); g.addColorStop(0, 'rgba(255,212,140,' + pul + ')'); g.addColorStop(0.35, 'rgba(255,180,100,' + (pul * 0.35) + ')'); g.addColorStop(1, 'rgba(255,170,90,0)');
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; ctx.fillRect(x - R * 2, y - R * 2, R * 4, R * 4); ctx.restore(); }
+  try { T.r.render(T.scene, T.cam); ctx.drawImage(T.cv, 0, 0, W, H); } catch (e){ TT3 = {failed: true}; return false; }
+  return true;
+}
+
 // ---------- what grows out of owning things ----------
 // Trapped crews to cut free and raiders to drive off at your claims, in space; captains and crew from people you know;
 // stealing a Halcyon claim through the register; Halcyon buying rocks out from under you; and who gets the water.
@@ -17981,7 +18027,7 @@ function updateHUD(){
   }
   if (sp && S && P){
     const c = contextState();
-    const lab = c==='dock' ? 'DOCK' : c==='jump' ? 'JUMP' : c==='site' ? siteLabel() : (S.auto ? 'AUTO: '+(S.auto==='target'?'TGT':S.auto==='station'?'STN':'GATE') : 'AUTO');
+    const lab = c==='dock' ? 'DOCK' : c==='jump' ? 'JUMP' : c==='site' ? siteLabel() : (S.auto ? 'STOP AUTO' : 'AUTO');
     if (lab!==lastCtx){ $('bCtx').textContent = lab; lastCtx = lab; }
     $('bCtx').className = 'hb ctx'+(c==='dock'||c==='jump'||c==='site'?' hot':'')+(S.auto?' on':'');
     $('bBoost').style.display = shipStats().boost ? '' : 'none';
@@ -18219,6 +18265,7 @@ function drawTitle(ctx, W, H, dt){
   if (typeof drawSkybox === 'function'){ const keep = S; S = TITLE_S; try { drawSkybox(ctx, W, H, cam, F, cx, cy); } catch (e) {} S = keep; }
   _tStars = _tStars || Array.from({length: 1500}, () => { const b = Math.pow(Math.random(), 2.6); return {d: randUnit(), b, c: Math.random() < 0.12 ? '255,215,170' : Math.random() < 0.2 ? '180,205,255' : '235,238,248', z: b > 0.7 ? 2 : b > 0.25 ? 1.4 : 1}; });
   for (const s of _tStars){ if (s.b < 0.05) continue; const c = toC(s.d); if (c[2] < 0.05) continue; const x = cx + c[0] * F / c[2], y = cy - c[1] * F / c[2]; if (x < 0 || y < 0 || x > W || y > H) continue; ctx.fillStyle = 'rgba(' + s.c + ',' + Math.min(1, s.b * 1.1 + 0.12) + ')'; ctx.fillRect(x, y, s.z, s.z); }
+  if (typeof titleThree === 'function' && titleThree(ctx, W, H)){ const v = ctx.createRadialGradient(W * 0.6, H * 0.55, Math.max(W, H) * 0.3, W * 0.6, H * 0.55, Math.max(W, H) * 0.85); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.6)'); ctx.fillStyle = v; ctx.fillRect(0, 0, W, H); return; }   // Nine: the real models
   if (!MESH.gate) return;
   const Ld = vnorm(toC(vnorm([-0.55, 0.45, -0.35]))), wide = W / H;
   // the far station, small against the nebula
