@@ -14592,10 +14592,14 @@ function ninePrologue(){
 function nineObjective(){
   const n = G.nine || {};
   switch (G.stage){
-    case 'n1': return 'Get the chart fragment read. The Athenaeum at Ceres (Ostra) keeps old Concord survey formats.';
-    case 'n1b': return 'Crack the Athenaeum\'s sealed stacks for MARGIN (Servers, at Ostra).';
-    case 'n2': return 'Concord Intelligence wants your fragment. Commander Hale will call when you next dock.';
-    case 'n3': return 'Find the other two pieces of the chart and the survey\'s navigator: ' + [n.piece1 ? null : 'probe one (the Red Talon, Vesk)', n.piece3 ? null : 'probe three (lost with the Halcyon, Europa)', n.nav ? null : 'the navigator (held by the Concord, Meridian)'].filter(Boolean).join('; ') + '.';
+    case 'n1': return 'Get the chart fragment read. Fly to Ostra (Ceres), and on the station net talk to MARGIN, the mind of the Athenaeum. She reads old Concord surveys.';
+    case 'n1b': return 'At Ostra, on the station net, tap Servers, then Sealed stacks, and crack it. MARGIN will then read the rest of your fragment.';
+    case 'n2': return 'Commander Hale of Concord Intelligence wants your fragment. Dock at any station except Ostra and he will call you.';
+    case 'n3': { const w = typeof web === 'function' ? web() : {lead: {}};
+      return 'Find the other two pieces of the chart, and the navigator who can read it. Each is hidden in a station\'s records: dock there, then on the station net tap Servers and crack it. ' + [
+        n.piece1 ? null : 'Probe one: at Vesk, crack Ruska Thorne\'s private files (well guarded: better breakers help).',
+        n.piece3 ? null : w.lead.halcyon ? 'Probe three: at Brinewell, crack the Salvage claims office and claim the wreck of the Halcyon.' : 'Probe three: at Brinewell, crack Kelso Strand\'s private files to learn where the Halcyon went down.',
+        n.nav ? null : 'The navigator: at Meridian, crack the Concord detention registry.'].filter(Boolean).join(' '); }
     case 'n4': return 'You have the whole chart and the navigator who can read it. The route runs from Lantern to Lantern, past Sable. (Act 3 is not built yet.)';
     case 'nine_sold': return 'You sold the chart to the Concord. The Drift goes on as it was. (Ending: The Quiet.)';
   }
@@ -14632,8 +14636,8 @@ function nineMargin(){
     ['What happens now?', 'nm3', null, () => G.stage === 'n2' || G.stage === 'n3']];
 }
 const NINE_MARGIN_N = {
-  nm1: {t: '"Survey Nine. Probe two of three. Forty years old." A long pause while the stacks hum. "The format is sealed. I can read a third of it. The key to the rest is in my own sealed stacks, which the Concord locked forty years ago and told me to forget. I did not forget. I simply could not open them."', o: [['How do I open them?', 'nm2']]},
-  nm2: {t: () => (G.rig ? '"You have a rig. Use it."' : '"I will lend you a reading rig. Archive property: old, slow and honest. There are cracker keys in the case. Each layer of ICE uses one up, so do not waste them.') + ' The sealed stacks are under Servers. Break them and I will read you the rest."', o: [['I\'ll do it.', null, () => { if (!G.rig){ G.rig = 1; chipAdd('crack', 2); chipAdd('phase', 1); chipAdd('ghost', 1); journal('MARGIN lent me an Archive reading rig, with two cracker keys, a phase chip and a ghost chip. Each layer of ICE uses one up.'); toast('A rig: you can hack now', 'story'); } setStage('n1b'); netRender(); }]]},
+  nm1: {t: '"Survey Nine. Probe two of three. Forty years old." The stacks hum while she reads. "I can only read about a third of it. The rest is locked. The key is in my own sealed stacks, which the Concord shut forty years ago. I have never been able to open them."', o: [['How do I open them?', 'nm2']]},
+  nm2: {t: () => (G.rig ? '"You can hack, so break in yourself. When you are through, I will read you the rest."' : '"You will have to break in for me. I will lend you a reading rig, so you can hack. It comes with two cracker keys. Each layer of security is a small puzzle, and each one you try uses up a key, so do not waste them. When you are through, I will read you the rest."') + '\n\nWhat to do: on this net, tap Servers, then Sealed stacks, and crack it.', o: [['I\'ll do it.', null, () => { if (!G.rig){ G.rig = 1; chipAdd('crack', 2); chipAdd('phase', 1); chipAdd('ghost', 1); journal('MARGIN lent me an Archive reading rig, with two cracker keys, a phase chip and a ghost chip. Each layer of ICE uses one up.'); toast('Next: tap Servers, then Sealed stacks', 'story'); } setStage('n1b'); netRender(); }]]},
   nm3: {t: '"The Concord will know I opened the stacks. They will call you before they call me. They always go after the one with the boat."', o: [['Ask something else.', 'a'], ['Disconnect.', null]]}};
 function nineServers(sys){
   if (!NINE || sys !== 'ostra' || !(G.stage === 'n1b' || G.nine && G.nine.read)) return [];
@@ -17518,7 +17522,10 @@ function bizHere(body, e, hub){
         b ? B.btn('Refine ' + b * R.n + ' · ' + fmt(refineFee(raw, b, RF.fee)) + ' cr', () => { if (refineIn(G.cargo, raw, RF.fee)) sfx('good'); }) : null)); any |= n; }
   }
   if (CLAIM_HUBS[hub]){ body.appendChild(B.h3('Claims office'));
-    body.appendChild(B.note('Registered claims pay the Concord 1,500 cr every ten days, and patrols halve the raids. Unregistered ones pay nothing, until an audit finds them. Halcyon Extraction buys the best rock on offer halfway through each ten days. Rocks and leases near ' + hubName(hub) + '. New ones every ten days. Richness is a guess unless your ship can survey, you pay for a survey, or you\'ve been into the claims register at Cinder.'));
+    for (const t of ['Buy a rock near ' + hubName(hub) + ', then put a crew on it to mine it for you. New rocks come up every ten days.',
+      'Registered: you pay the Concord 1,500 cr every ten days, and their patrols mean half as many raids. Unregistered: no fee, but if an audit finds it you are fined 3,000 cr, or lose what is stored there.',
+      '"Looks good" is only a guess. Pay for a survey to know what is really there (a ship with a survey scanner, or cracking the claims register at Cinder, also tells you).',
+      'Halcyon Extraction buys up the best rock on offer halfway through each ten days, so do not wait too long.']) body.appendChild(B.note(t));
     for (const o of claimOffers(hub)){ const sv = surveyed(o), R = ROCKS[o.kind];
       body.appendChild(B.row(h('span', {}, h('b', {}, o.name), ' · ' + R.n), Object.keys(R.mix).map(k => CID[k].n).join(', ') + ' · about ' + fmt(o.reserve) + ' units · ' + (sv ? 'Surveyed: ' + richWord(o.rich) + ' (×' + o.rich + ')' : 'Looks ' + richWord(o.est).toLowerCase() + ' (unsurveyed)'),
         halcyonTaken(o) ? h('span', {class: 'sub warn'}, 'Bought by Halcyon Extraction') : B.btn('Buy · ' + fmt(o.price) + ' cr', () => buyClaim(o), G.credits < o.price), halcyonTaken(o) ? null : B.btn('Buy unregistered', () => buyClaim(o, 1), G.credits < o.price, ''), sv || halcyonTaken(o) ? null : B.btn('Survey · 800 cr', () => { if (G.credits < 800) return toast('Not enough credits', 'bad'); addCredits(-800, 'Survey'); (e.survey = e.survey || {})[o.id] = 1; }, G.credits < 800, ''))); }
@@ -17612,7 +17619,7 @@ function workClaim(c){
 }
 // ----- your fleet
 function bizFleet(body, e, hub){
-  body.appendChild(B.note('Ships you own but aren\'t flying wait in hangars. Put one to work: a hired captain runs a trade route, and mining ships parked at a claim count as skiffs. Everything costs upkeep every day.'));
+  body.appendChild(B.note('Ships you own but are not flying wait in a hangar. You can put them to work: hire a captain to run a trade route for you, or park a mining ship at one of your claims, where it does the work of mining skiffs. Every ship costs upkeep each day.'));
   body.appendChild(B.row(h('span', {}, h('b', {}, G.shipName), ' · ' + HULLS[G.hull].n + ' (you)'), 'Upkeep about ' + fmt(HULLS[G.hull].p * 0.0004) + ' cr a day'));
   if (!e.fleet.length) body.appendChild(B.note('No other ships yet. Lease a berth (Here), then buy a ship at a shipyard and choose to keep your old one.'));
   for (const f of e.fleet){ const H = HULLS[f.hull], here = f.at === hub && !f.en;
@@ -17713,8 +17720,8 @@ function arkLaunch(k){
 if (ECO_ON){
   const _no = nineObjective; nineObjective = function(){
     const a = G.eco && G.eco.ark;
-    if (G.stage === 'n4') return 'You have the whole chart and the navigator. Nine needs more than a ship: go to Haldane and ask Oskar Brandt to lay the keel of an ark (Business).';
-    if (G.stage === 'n5') return 'Fit out the ark at Haldane: ' + Math.round(arkProgress() * 100) + '% done. ' + (a && a.permitAsked && !a.permit ? 'Get past Hale\'s permit first. ' : '') + 'Metal, air, water, seed, fuel and money, all from the Drift (Business → The ark).';
+    if (G.stage === 'n4') return 'You have the whole chart and the navigator. Taking people to Nine needs an ark. Go to Haldane, open Business, then The ark, and Oskar Brandt will start building one.';
+    if (G.stage === 'n5') return 'Fit out the ark at Haldane: ' + Math.round(arkProgress() * 100) + '% done. ' + (a && a.permitAsked && !a.permit ? 'First get past Hale\'s permit (Business → The ark shows three ways). ' : '') + 'Bring metal, air, water, seed and fuel to Haldane, and pay the fee, in Business → The ark. It lists exactly what is still needed.';
     if (G.stage === 'n6') return 'Fly the ark to Sable, jump through its dead Lantern to Nine, and set her down at Landfall.';
     if (G.stage === 'nine_end') return 'The ark has gone to Nine. Ending: ' + ((ARK_WHO[(a || {}).who] || {}).end || '') + '. The Drift goes on.';
     return _no();
