@@ -14354,7 +14354,7 @@ function openDive(srv){
     body.appendChild(h('div', {class: 'note'}, 'Someone at Haldane may be keeping one for you. Slicers at Vesk Hollow and Gallow Point sell them too.')); }); return; }
   if (hackLevel() < srv.lvl){ openPanel('Security too high', body => { body.appendChild(para(srv.n + ' is security level ' + srv.lvl + '. Your hacking level is ' + hackLevel() + '.'));
     body.appendChild(h('div', {class: 'note'}, 'Hacking level = your Hacking skill (' + ((G.skills && G.skills.hacking) || 0) + ') + your rig (' + (RIGS[G.rig] ? RIGS[G.rig].n : 'none') + ', +' + Math.max(0, G.rig - 1) + '). Train Hacking on the pilot screen when you have a skill point, or buy a better rig at Vesk Hollow or Gallow Point.')); }); return; }
-  Object.assign(DIVE, {on: true, srv, i: 0, t: 0, ice: null, msg: '', id: (DIVE.id || 0) + 1, blocked: false}); sfx('click');
+  Object.assign(DIVE, {on: true, srv, i: 0, t: 0, ice: null, msg: '', id: (DIVE.id || 0) + 1, blocked: false, wait: false}); sfx('click');
   const el = h('div', {id: 'dive'},
     h('div', {class: 'dvhead'}, h('div', {class: 'dvname'}, h('b', {}, srv.n), h('span', {}, 'Level ' + srv.lvl + ' of 5')),
       h('button', {class: 'dvout', id: 'dvout'}, '✕ DISCONNECT')),
@@ -14366,7 +14366,6 @@ function openDive(srv){
     h('div', {class: 'dvctl', id: 'dvctl'}));
   document.body.appendChild(el); document.body.classList.add('diving');
   const out = $('dvout'), bye = e => { e.preventDefault(); e.stopPropagation(); diveEnd('out'); }; out.addEventListener('click', bye); out.addEventListener('touchend', bye, {passive: false});
-  if (!spotState().diveHelp){ spotState().diveHelp = 1; diveSay('Break each layer to reach the core. The trace bar fills while you are connected; if it reaches 100% you are thrown out.', ''); }
   $('dvcv').addEventListener('pointerdown', () => { if (DIVE.ice && DIVE.ice.tap && !DIVE.blocked) DIVE.ice.tap(); });
   diveLayer();
 }
@@ -14379,17 +14378,24 @@ function diveLayer(){
   if (DIVE.i >= S.ice.length){ DIVE.ice = null; diveCore(); return; }
   const kind = S.ice[DIVE.i]; DIVE.ice = ICE[kind](S.lvl, kind === 'wall' && DIVE.i === S.ice.indexOf('wall') ? S.skip : null);
   const pk = {wall: 'decoder', gate: 'tuner', sentry: 'ghost'}[kind], sk = ICE_SKILL[kind];
-  $('dvhelp').innerHTML = '<b>' + ICE_NAMES[kind] + '</b> ' + DIVE.ice.help + '<small>Helped by: ' + sk + ' skill ' + skill(sk.toLowerCase()) + ' · ' + PROGS[pk].n + ' program ' + (prog(pk) ? 'level ' + prog(pk) : 'none yet') + '</small>';
+  $('dvhelp').innerHTML = '<b>' + ICE_NAMES[kind] + ' · layer ' + (DIVE.i + 1) + ' of ' + S.ice.length + '</b> ' + DIVE.ice.help;
   const c = $('dvctl'); c.innerHTML = ''; DIVE.blocked = false;
   const ck = ICE_CHIP[kind], known = kind === 'wall' && DIVE.i === S.ice.indexOf('wall') && S.skip;
   DIVE.chip = known ? null : ck; DIVE.lives0 = kind === 'wall' ? 4 + prog('decoder') : 2 + prog(pk); DIVE.lives = DIVE.lives0;
-  if (!known){ if (chips(ck) < 1){ diveStall('You have no ' + CHIPS[ck].n.toLowerCase() + 's, so you can\'t attack this ' + ICE_NAMES[kind].toLowerCase() + '. Disconnect and find more: salvage from ships you destroy, server cores, or a slicer at Vesk or Gallow.'); return; }
-    chipAdd(ck, -1); }
+  if (!known && chips(ck) < 1){ DIVE.chip = null; diveStall('You have no ' + CHIPS[ck].n.toLowerCase() + 's, so you can\'t attack this ' + ICE_NAMES[kind].toLowerCase() + '. Disconnect and find more: salvage from ships you destroy, server cores, or a slicer at Vesk or Gallow.'); return; }
+  // read first: the trace and the puzzle wait until you press START
+  DIVE.blocked = true; DIVE.wait = true; diveSay('', '');
+  c.appendChild(h('div', {class: 'dvstall'}, 'The trace is paused. It starts when you press START.' + (known ? '' : ' This uses one ' + CHIPS[ck].n.toLowerCase() + ' (you have ' + chips(ck) + ').')));
+  c.appendChild(h('button', {class: 'dvbig ready', onclick: () => { DIVE.blocked = false; DIVE.wait = false; c.innerHTML = ''; diveGo(kind, known, ck); }}, 'START'));
+}
+function diveGo(kind, known, ck){
+  const S = DIVE.srv, c = $('dvctl');
+  if (!known) chipAdd(ck, -1);
   diveChipLine(); DIVE.ice.ui(c);
 }
 function diveChipLine(){ const hp = $('dvhelp'); if (!hp || !DIVE.chip) return; let el = $('dvchip'); if (!el){ el = h('div', {class: 'dvchip', id: 'dvchip'}); hp.appendChild(el); }
   const C = CHIPS[DIVE.chip], wall = DIVE.chip === 'crack';
-  el.innerHTML = 'Using a <b>' + C.n + '</b>: ' + DIVE.lives + ' ' + (wall ? (DIVE.lives === 1 ? 'wrong guess' : 'wrong guesses') : (DIVE.lives === 1 ? 'mistake' : 'mistakes')) + ' left before it burns out. ' + chips(DIVE.chip) + ' spare.'; }
+  el.innerHTML = '<b>' + C.n + '</b>: ' + DIVE.lives + ' ' + (wall ? (DIVE.lives === 1 ? 'wrong guess' : 'wrong guesses') : (DIVE.lives === 1 ? 'mistake' : 'mistakes')) + ' left · ' + chips(DIVE.chip) + ' spare'; }
 function diveStall(t){ DIVE.blocked = true; const c = $('dvctl'); c.innerHTML = ''; c.appendChild(h('div', {class: 'dvstall'}, t)); }
 // a mistake: trace up, and the chip wears down; when it burns out you need another to carry on
 function diveMiss(n, why){ divePenalty(n, why); if (!DIVE.on || !DIVE.chip) return; DIVE.lives--; diveChipLine();
@@ -14445,7 +14451,7 @@ function diveTick(dt){
   for (let i = 0; i < n; i++){ const rr = Rm * (1 - i / (n + 1)), on = i === DIVE.i; c.strokeStyle = i < DIVE.i ? 'rgba(127,224,208,0.12)' : on ? 'rgba(140,220,255,0.18)' : 'rgba(214,160,80,0.22)'; c.lineWidth = 1; c.setLineDash(i < DIVE.i ? [2, 6] : []); c.beginPath(); c.ellipse(cx, cy, rr, rr * 0.92, 0, 0, 7); c.stroke(); }
   c.setLineDash([]); const core = Rm * 0.16 * (1 + 0.06 * Math.sin(DIVE.t * 3)); c.fillStyle = 'rgba(242,193,78,' + (DIVE.i >= n ? 0.5 : 0.18) + ')'; c.beginPath(); c.arc(cx, cy, core, 0, 7); c.fill();
   c.restore();
-  if (DIVE.ice && DIVE.ice.draw) DIVE.ice.draw(c, W, H, dt, Rm * (1 - DIVE.i / (n + 1)));
+  if (DIVE.ice && DIVE.ice.draw && !DIVE.wait) DIVE.ice.draw(c, W, H, dt, Rm * (1 - DIVE.i / (n + 1)));
   if (DIVE.flash){ c.fillStyle = DIVE.flash > 0 ? 'rgba(226,55,63,0.25)' : 'rgba(127,224,208,0.2)'; c.fillRect(0, 0, W, H); DIVE.flash = DIVE.flash > 0 ? Math.max(0, DIVE.flash - dt * 3) : Math.min(0, DIVE.flash + dt * 3); }
 }
 
@@ -14457,7 +14463,7 @@ const ICE = {
     let code = known && known.length === len ? known.split('') : digs.slice(0, len); if (known && known.length !== len) code = known.split('');
     const L = code.length, reveal = known ? 0 : Math.min(L - 1, prog('decoder') + Math.floor(skill('trade') / 2)), shown = new Set([...Array(L).keys()].sort(() => Math.random() - 0.5).slice(0, reveal));
     const hist = []; let entry = [];
-    const self = {code, help: known ? 'Your ship\'s log has a code for this wall: ' + known.split('').join('-') + '. Press the button to enter it.' : 'Guess the ' + L + '-digit code. It only uses the digits 1 to ' + top + ', each at most once. After each guess: <i class=ok>green</i> = right digit, right place; <i class=near>amber</i> = right digit, wrong place; grey = not in the code. The keypad remembers what you have learned. Every wrong guess raises the trace.' + (reveal ? ' The blue digits are already cracked for you.' : ''),
+    const self = {code, help: known ? 'Your log has the code: ' + known.split('').join('-') + '. Press the button to enter it.' : 'Find the ' + L + '-digit code. Digits 1 to ' + top + ', none used twice.<br><i class=ok>Green</i> = right place · <i class=near>Amber</i> = wrong place · Grey = not in the code.',
       ui(el){ self.el = el; self.render(); },
       render(){ const el = self.el; el.innerHTML = '';
         const rows = h('div', {class: 'dvrows'});
@@ -14488,7 +14494,7 @@ const ICE = {
     const tolF = 0.38 * k / (1 + lvl * 0.25), tolP = 0.65 * k / (1 + lvl * 0.25), noise = Math.max(0, lvl * 0.09 - prog('tuner') * 0.07 - skill('engineering') * 0.03);
     const me = {f: 1 + Math.random() * 5, p: Math.random() * Math.PI * 2};
     const close = () => { const df = Math.abs(me.f - F), dp = Math.abs(((me.p - P) % (Math.PI * 2) + Math.PI * 3) % (Math.PI * 2) - Math.PI); return {ok: df < tolF && dp < tolP, q: Math.max(0, 1 - (df / (tolF * 4) + dp / (tolP * 4)) / 2)}; };
-    const self = {me, F, P, help: 'Move the two sliders until your blue wave sits on top of the orange one. Watch the SIGNAL MATCH bar: when it says READY, press LOCK SIGNAL. Locking too early raises the trace.',
+    const self = {me, F, P, help: 'Use the sliders to lay your blue wave over the orange one. When the bar says READY, press LOCK SIGNAL.',
       ui(el){ el.innerHTML = '';
         const sl = (lab, key, min, max, step) => h('label', {class: 'dvsl'}, h('span', {}, lab), h('input', {type: 'range', min, max, step, value: me[key], oninput: e => { me[key] = +e.target.value; }}));
         el.appendChild(sl('FREQUENCY', 'f', 1, 6, 0.01)); el.appendChild(sl('PHASE', 'p', 0, 6.283, 0.01));
@@ -14512,7 +14518,7 @@ const ICE = {
     const speed = (2.0 + lvl * 0.45) / (1 + 0.25 * g + 0.08 * gun), wid = Math.max(0.28, 0.62 - lvl * 0.06 + 0.1 * g + 0.04 * gun);
     let a = Math.random() * 6, gap = Math.random() * Math.PI * 2, got = 0, dir = 1;
     const inGap = () => { const d = Math.abs(((a - gap) % (Math.PI * 2) + Math.PI * 3) % (Math.PI * 2) - Math.PI); return d < wid / 2; };
-    const self = {inGap: () => inGap(), help: 'A beam sweeps round the ring. Press SLIP THROUGH while the beam is inside the <i class=ok>green</i> gap' + (need > 1 ? ', ' + need + ' times' : '') + '. Press at the wrong moment and it sees you.',
+    const self = {inGap: () => inGap(), help: 'Press SLIP THROUGH when the beam is in the <i class=ok>green</i> gap' + (need > 1 ? ' (' + need + ' times)' : '') + '.',
       ui(el){ el.innerHTML = ''; self.btn = h('button', {class: 'dvbig', onclick: () => self.tap()}, 'SLIP THROUGH' + (need > 1 ? ' · 0/' + need : '')); el.appendChild(self.btn); },
       tap(){ if (inGap()){ got++; sfx('click'); DIVE.flash = -0.6; if (got >= need){ diveSay('Past the sentry.', 'good'); return diveNext(); } gap = Math.random() * Math.PI * 2; dir = -dir; if (self.btn) self.btn.textContent = 'SLIP THROUGH · ' + got + '/' + need; }
         else diveMiss(4 + lvl * 1.5, 'The sentry saw you.'); },
