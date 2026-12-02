@@ -95,6 +95,8 @@ button.sm{ padding:6px 9px; font-size:12.5px; }
 #bCtx{ right:max(8px, env(safe-area-inset-right)); top:calc(max(8px, env(safe-area-inset-top)) + 44px); min-width:110px; height:42px; font-size:14px; padding:0 12px; }
 #bCtx.hot{ background:rgba(140,110,20,0.7); border-color:var(--gold); color:#fff6d0; animation:pulse 1s infinite; }
 #bCtx.on{ border-color:var(--gold); color:var(--gold); }
+#bToSt,#bToGt{ right:max(8px, env(safe-area-inset-right)); min-width:110px; height:34px; font-size:12px; padding:0 10px; } #bToSt{ top:calc(max(8px, env(safe-area-inset-top)) + 92px); } #bToGt{ top:calc(max(8px, env(safe-area-inset-top)) + 132px); }
+#spaceui .hb.qa.on{ border-color:var(--gold); color:var(--gold); background:rgba(90,70,10,0.55); }
 @keyframes pulse{ 50%{ box-shadow:0 0 18px rgba(255,210,90,0.8); } }
 #toasts{ position:fixed; top:max(54px, calc(env(safe-area-inset-top) + 48px)); left:50%; transform:translateX(-50%); width:min(92vw,520px); display:flex; flex-direction:column; gap:6px; z-index:30; pointer-events:none; }
 .toast{ pointer-events:auto; cursor:pointer; background:rgba(10,20,32,0.92); border:1px solid var(--line); border-left:4px solid var(--c); padding:6px 10px; border-radius:8px; font-size:13px; transition:opacity .6s; }
@@ -265,7 +267,7 @@ body.paint .seg button.on, body.paint .chips .chip.on{ background:#a8844a; color
 body.noir #arrival canvas{ filter:saturate(0.55) contrast(1.2) brightness(0.85); }
 #arrival.worn canvas{ filter:none; animation:none; box-shadow:0 10px 60px #000; }
 @media (max-height:430px){ .logo{ font-size:34px; } .tbox{ padding:14px; gap:7px; } }
-@media (orientation:portrait){ #bCtx{ top:calc(max(8px, env(safe-area-inset-top)) + 164px); min-width:96px; } }
+@media (orientation:portrait){ #bCtx{ top:calc(max(8px, env(safe-area-inset-top)) + 164px); min-width:96px; } #bToSt{ top:calc(max(8px, env(safe-area-inset-top)) + 212px); min-width:96px; } #bToGt{ top:calc(max(8px, env(safe-area-inset-top)) + 252px); min-width:96px; } }
 
 /* ---- worn metal and paper: menus and dialogue (Worn look) ---- */
 body.worn.noir .panel{ background:
@@ -310,6 +312,8 @@ body.worn.noir .tbox{ background:linear-gradient(170deg, rgba(35,33,29,.96), rgb
   <button class="hb" id="bDn">▼</button>
   <button class="hb" id="bBoost">BOOST</button>
   <button class="hb ctx" id="bCtx">AUTO</button>
+  <button class="hb qa" id="bToSt">STATION</button>
+  <button class="hb qa" id="bToGt">GATE</button>
 </div>
 <div id="toasts"></div>
 <div id="overlay"><div id="panel" class="panel"><div class="phead"><span id="ptitle"></span><button id="pclose">✕</button></div><div id="pbody"></div></div></div>
@@ -6656,6 +6660,14 @@ function contextState(){
   if (siteNear()) return 'site';
   return 'auto';
 }
+// quick autopilot: straight to the station or the Lantern; tap the lit one again to stop
+function setAuto(k){ setAuto0(k); const a = document.getElementById('bToSt'), b = document.getElementById('bToGt'); if (a) a.classList.toggle('on', S.auto === 'station'); if (b) b.classList.toggle('on', S.auto === 'gate'); }
+function setAuto0(k){
+  if (S.auto === k){ S.auto = null; S.autoEnt = null; CTRL.thr = Math.min(CTRL.thr, 0.4); msg('Autopilot off.','#9fe8ff'); sfx('click'); return; }
+  if (hostileNear(2600)) return msg('Autopilot unavailable: hostiles nearby.','#ff6a5a');
+  if (k === 'station' && !S.station) return msg('No station in this system.','#ff6a5a');
+  S.auto = k; S.autoEnt = null; msg('Autopilot engaged → ' + (k === 'station' ? S.station.name : 'Lantern'), '#9fe8ff'); sfx('click');
+}
 function toggleAuto(){
   if (hostileNear(2600)) return msg('Autopilot unavailable: hostiles nearby.','#ff6a5a');
   const nearStation = S.station && vdist(P.pos,S.station.pos) < 1300;
@@ -6693,7 +6705,7 @@ function tryDock(){
 }
 function doJump(dest){
   if (dest===G.loc) return;
-  if (hostileNear(1200)) return msg('Too dangerous to align with the Lantern: hostiles close.','#ff6a5a');
+  // you can always jump, whatever is shooting at you
   G.hp = P.hp; G.sp = P.sh; G.day++; coolHeat(10); G.stats.jumps++; driftAll(); G.drunk = Math.max(0,(G.drunk||0)-3);
   if (S.sys==='sable' && dest==='threnody' && !G.flags.laneOpen) return;
   sfx('jump'); jumpFX(()=>{ G.loc = dest; enterSpace(dest,'gate'); });
@@ -7006,7 +7018,6 @@ function hideoutAct(s){
   rep('talon', -8, true); rep('concord', 2, true); addXP(40); journal('Raided a Talon hideout in ' + SYSTEMS[S.sys].n + '.'); msg('You crack the stash: ' + fmt(cr) + ' credits and contraband. The Talon will hear of this.', '#ff8a6a'); sfx('good');
 }
 function hiddenJump(s){
-  if (hostileNear(1200)) return msg('Too dangerous to spin up the drive: hostiles close.', '#ff6a5a');
   if (!s.known){ identify(s); }
   if (!exInit().lanes[laneKey(S.sys, s.dest)]){ learnLane(S.sys, s.dest, 'found it yourself'); }
   const dest = s.dest; G.hp = P.hp; G.sp = P.sh; G.day++; coolHeat(10); G.stats.jumps++; driftAll(); G.drunk = Math.max(0, (G.drunk || 0) - 3);
@@ -18168,6 +18179,7 @@ function updateHUD(){
     const lab = c==='dock' ? 'DOCK' : c==='jump' ? 'JUMP' : c==='site' ? siteLabel() : (S.auto ? 'STOP AUTO' : 'AUTO');
     if (lab!==lastCtx){ $('bCtx').textContent = lab; lastCtx = lab; }
     $('bCtx').className = 'hb ctx'+(c==='dock'||c==='jump'||c==='site'?' hot':'')+(S.auto?' on':'');
+    { const a = $('bToSt'), b = $('bToGt'); if (a){ a.style.display = S.station ? '' : 'none'; a.classList.toggle('on', S.auto === 'station'); } if (b) b.classList.toggle('on', S.auto === 'gate'); }
     $('bBoost').style.display = shipStats().boost ? '' : 'none';
     $('bMsl').textContent = 'MSL '+G.missiles;
   }
@@ -18290,7 +18302,7 @@ function bindInput(){
   tap('mRadio', ()=>{ SETTINGS.radio = SETTINGS.radio === false; saveSettings(); radioLbl(); sMenu(false); if (S) msg(SETTINGS.radio === false ? 'Radio off: no more chatter between ships.' : 'Radio on.', '#9fe8ff'); });
   radioLbl(); tap('mPilot', ()=>{ sMenu(false); openPilot(); }); tap('mMenu', ()=>{ sMenu(false); openMenu(); });
   document.addEventListener('pointerdown', ev => { if (!ev.target.closest('#sMenu') && !ev.target.closest('#bMenu')) sMenu(false); }, true);
-  tap('mMap', ()=>{ sMenu(false); openMap(contextState()==='jump'); }); tap('bMenu', ()=>sMenu()); tap('bCtx', contextAction);
+  tap('mMap', ()=>{ sMenu(false); openMap(contextState()==='jump'); }); tap('bMenu', ()=>sMenu()); tap('bCtx', contextAction); tap('bToSt', () => setAuto('station')); tap('bToGt', () => setAuto('gate'));
   $('tMap').addEventListener('click', ()=>openMap(false));
   $('tRot').addEventListener('click', ()=>rotateView(1));
   $('tPilot').addEventListener('click', ()=>openPilot());
