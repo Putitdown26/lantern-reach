@@ -5090,7 +5090,7 @@ const SKILLS = {
   gunnery:{n:'Gunnery', d:'+10% weapon damage per level'},
   piloting:{n:'Piloting', d:'+6% speed and turn rate per level'},
   engineering:{n:'Engineering', d:'+20% shield recharge, -10% repair cost per level'},
-  trade:{n:'Trade', d:'Better buy and sell prices'},
+  trade:{n:'Commerce', d:'Better buy and sell prices'},
   charm:{n:'Charm', d:'Cheaper bribes, extra dialogue options'}
 };
 
@@ -13645,7 +13645,7 @@ function saveIntel(f){
   if (I.web) webTake(I.web);
   toast('Saved to your ship\'s log', 'good'); netRender();
 }
-const LOG_TABS = [['code', 'Codes'], ['lead', 'Leads'], ['trade', 'Trade'], ['note', 'Notes']];
+const LOG_TABS = [['code', 'Codes'], ['lead', 'Leads'], ['trade', 'Commerce'], ['note', 'Notes']];
 function shipLogList(tab, body){
   const L = (G.shiplog || []).filter(e => e.k === tab).slice().reverse();
   if (!L.length) body.appendChild(h('div', {class: 'note'}, {code: 'No codes yet. When you overhear one, tap SAVE on it in the comms.', lead: 'No leads yet.', trade: 'No trade tips saved. Prices change, so old tips go stale.', note: 'Nothing yet.'}[tab]));
@@ -13797,7 +13797,7 @@ function netChannel(name, sys){
     hint: {t: () => { const r = storyHint(); last = {k: 'lead', t: r}; return '"' + r + '"'; }, o: [['Save it to your log.', 'saved', keep], ['Back.', 'hi']]},
     deep: {t: () => { const r = exRumour(); last = {k: 'lead', t: r}; return '"' + r + '"'; }, o: [['Save it to your log.', 'saved', keep], ['Back.', 'hi']]},
     tip: {t: () => { const r = tradeTip(sys); last = {k: 'trade', t: r}; return '"' + r + '"'; }, o: [['Save it to your log.', 'saved', keep], ['Back.', 'hi']]},
-    saved: {t: () => 'Saved to your ship\'s log (LOG, ' + ({trade: 'Trade', lead: 'Leads', note: 'Notes'}[last.k] || 'Notes') + ').', o: [['Back.', 'hi'], ['Disconnect.', null]]}}};
+    saved: {t: () => 'Saved to your ship\'s log (LOG, ' + ({trade: 'Commerce', lead: 'Leads', note: 'Notes'}[last.k] || 'Notes') + ').', o: [['Back.', 'hi'], ['Disconnect.', null]]}}};
 }
 function hostDef(sys){
   const N0 = NET_NODE[sys];
@@ -13929,6 +13929,7 @@ function netGraph(force){
     if (k === 'K' || has(k)) out.push({label: d, sub: (T[k] && T[k].shop) || '', kind: g, grp: 'trade', go: f});
   out.push({label: 'Contracts', sub: 'the board', kind: 'contract', grp: 'trade', go: openJobs});
   if (typeof ECO_ON !== 'undefined' && ECO_ON) out.push({label: 'Business', sub: 'claims, refinery, hangar, bank' + (G.stage === 'n4' || G.stage === 'n5' ? ', the ark' : ''), kind: 'crate', grp: 'trade', go: () => openBusiness()});
+  if (typeof ECO_ON !== 'undefined' && ECO_ON && typeof openExchangeStx === 'function') out.push({label: 'Shares', sub: 'the Drift Exchange', kind: 'credit', grp: 'trade', go: () => openExchangeStx()});
   if (SYSTEMS[NET.sys].bm) out.push({label: NET.sys === 'vesk' ? 'Needle\'s rack' : 'Data fence', short: NET.sys === 'vesk' ? 'Needle' : 'Data fence', sub: 'chips, rigs and programs for hacking', kind: 'chip', grp: 'trade', go: openRack});
   out.push({label: 'Directory', sub: 'names you know, and where their records live', kind: 'page', grp: 'sys', go: openDirectory});
   for (const [n, r, kind, f, id] of netContacts()) if (kind !== 'mind') out.push({label: n, sub: r + (NET_WHO[id] ? ' · ' + trustWord(id) : ''), mood: NET_WHO[id] ? trustWord(id) : null, who: id, kind: 'voice', grp: 'people', go: f});
@@ -13940,7 +13941,7 @@ function netGraph(force){
   NET.nodes = out; if (sel){ const j = out.findIndex(n => n.label === sel); NET.sel = j; }
   return out;
 }
-const NET_BR = [['people', 'VOICES', 'voice', 'people you can reach'], ['trade', 'TRADE', 'credit', 'markets, ships, contracts'], ['sys', 'SERVERS', 'server', 'systems you can hack']];
+const NET_BR = [['people', 'VOICES', 'voice', 'people you can reach'], ['trade', 'COMMERCE', 'credit', 'markets, ships, contracts'], ['sys', 'SERVERS', 'server', 'systems you can hack']];
 // what is on screen now: at the top, SPIRE and its branches (and MOTH); in a branch, its nodes round it and SPIRE to go back
 function netVis(W, H){
   const N = NET.nodes, cx = W / 2, cy = H * 0.5, small = W < 520, rx = Math.min(W * 0.36, H * 0.6), ry = Math.min(H * 0.33, W * 0.5), out = [];
@@ -14111,7 +14112,7 @@ body.net #cv{ visibility:hidden; } body.net{ background:#050608; }
 .netsub{ display:block; width:100%; text-align:left; background:#0c0b09; border:0; border-top:1px solid #b08a3a55; color:#e8dcc0; padding:9px 12px max(10px, env(safe-area-inset-bottom)); min-height:70px; border-left:3px solid #b08a3a66; }
 .netsub.moth{ border-left-color:#7fe0d0; } .netsub.moth .ns-t{ font-style:italic; color:#cfeee8; } .netsub.host{ border-left-color:#f2c14e; } .netsub.warn{ border-left-color:#e2373f; } .netsub.sys{ border-left-color:#6a8aa8; }
 .netsub .ns-h{ display:flex; justify-content:space-between; font:600 11px 'Barlow Condensed'; letter-spacing:.12em; opacity:.75; } .netsub .ns-h span{ color:#f2c14e; }
-.nm-btns{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; } .nm-gauge{ height:3px; margin-top:8px; background:rgba(255,255,255,0.07); } .nm-gauge i{ display:block; height:100%; width:100%; background:currentColor; opacity:0.45; animation-name:nmGauge; animation-timing-function:linear; animation-fill-mode:forwards; } @keyframes nmGauge{ from{ width:100%; } to{ width:0%; } } .nm-dis{ background:transparent !important; border-color:#7f8a90 !important; color:#a9b2b8 !important; } .nm-save{ margin-top:6px; min-height:34px; padding:0 12px; background:#8cdcff14; border:1px solid #8cdcff; color:#8cdcff; font:700 12px 'Barlow Condensed'; letter-spacing:.14em; border-radius:0; pointer-events:auto; } .nm-saved{ display:inline-block; margin-top:6px; font:700 11px 'Barlow Condensed'; letter-spacing:.14em; color:#7fe0d0; }
+.nm-btns{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; } .stx-tick{ font-family:var(--mono, monospace); font-size:12px; background:rgba(0,0,0,0.35); border:1px solid rgba(255,255,255,0.08); padding:6px 8px; max-height:150px; overflow:auto; } .stx-t{ padding:2px 0; color:#b8b2a4; } .stx-t span{ color:#7a7468; } .stx-t.good{ color:#7fe0d0; } .stx-t.bad{ color:#ff8a6a; } .stx-t.sign{ color:#e8d08a; } .stx-t.warn{ color:#e8a070; } .nm-gauge{ height:3px; margin-top:8px; background:rgba(255,255,255,0.07); } .nm-gauge i{ display:block; height:100%; width:100%; background:currentColor; opacity:0.45; animation-name:nmGauge; animation-timing-function:linear; animation-fill-mode:forwards; } @keyframes nmGauge{ from{ width:100%; } to{ width:0%; } } .nm-dis{ background:transparent !important; border-color:#7f8a90 !important; color:#a9b2b8 !important; } .nm-save{ margin-top:6px; min-height:34px; padding:0 12px; background:#8cdcff14; border:1px solid #8cdcff; color:#8cdcff; font:700 12px 'Barlow Condensed'; letter-spacing:.14em; border-radius:0; pointer-events:auto; } .nm-saved{ display:inline-block; margin-top:6px; font:700 11px 'Barlow Condensed'; letter-spacing:.14em; color:#7fe0d0; }
 .logkey{ font:700 26px 'Barlow Condensed'; letter-spacing:.3em; color:#f2c14e; }
 .netsub .ns-t{ font-size:15px; line-height:1.4; margin-top:2px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
 .netside{ position:fixed; left:0; right:0; bottom:0; height:74vh; z-index:16; display:flex; flex-direction:column; background:#0c0b09f8; border-top:1px solid #b08a3a; transform:translateY(102%); transition:transform .25s ease; pointer-events:auto; }
@@ -14403,7 +14404,7 @@ const PROGS = {
 function prog(k){ return (G.progs && G.progs[k]) || 0; }
 function skill(k){ return (G.skills && G.skills[k]) || 0; }
 const ICE_NAMES = {wall: 'WALL', gate: 'GATE', sentry: 'SENTRY'};
-const ICE_SKILL = {wall: 'Trade', gate: 'Engineering', sentry: 'Gunnery'};
+const ICE_SKILL = {wall: 'Commerce', gate: 'Engineering', sentry: 'Gunnery'};
 
 // ---------- the program broker: breakers, sold over the net ----------
 function openBroker(){
@@ -14934,7 +14935,7 @@ function openGraph(tab){
 function closeGraph(){ GRAPH.open = false; const e = $('graph'); if (e) e.remove(); }
 function graphTab(t){
   GRAPH.tab = t; const tb = $('gptabs'); tb.innerHTML = '';
-  for (const [k, l] of [['web', 'Web'], ['code', 'Codes'], ['trade', 'Trade'], ['note', 'Notes']]) tb.appendChild(h('button', {class: k === t ? 'on' : '', onclick: () => { sfx('click'); graphTab(k); }}, l));
+  for (const [k, l] of [['web', 'Web'], ['code', 'Codes'], ['trade', 'Commerce'], ['note', 'Notes']]) tb.appendChild(h('button', {class: k === t ? 'on' : '', onclick: () => { sfx('click'); graphTab(k); }}, l));
   const body = $('gpbody'); body.innerHTML = '';
   if (t !== 'web'){ const list = h('div', {class: 'gplist'}); shipLogList(t, list); body.appendChild(list); return; }
   const cv = h('canvas', {id: 'gpcv'}), card = h('div', {class: 'gpcard', id: 'gpcard'});
@@ -17595,6 +17596,7 @@ function econDay(){
   for (const d of e.deals.slice()){ dealDay(d); if ((d.miss || 0) >= 2) e.deals = e.deals.filter(x => x !== d); }
   loanDay(); linerDay(); newsDay(); rivalDay();
   if (e.ark && e.ark.permitDue && G.day >= e.ark.permitDue && !e.ark.permit && !e.ark.permitAsked){ e.ark.permitAsked = 1; ecoNote('Commander Hale has frozen work on the ark. "A vessel that size needs a Concord permit." (Business, at Haldane.)', 1); }
+  if (typeof stxDay === 'function') stxDay();   // the Drift Exchange
   G.credits = Math.max(0, Math.round(G.credits)); e.days = (e.days || 0) + 1;
 }
 // what happened since you last docked, as one short report
@@ -18218,6 +18220,177 @@ if (ECO_ON){
   // the comet's tail points away from the sun, so it doesn't spin
   const _pls = placeSite; placeSite = function(k, sys){ _pls(k, sys); if (k === 'comet' && S.comet && S.comet.ent && S.sunDir){ S.comet.ent.spin = 0; lookAt(S.comet.ent, vmul(S.sunDir, -1)); } };
 }
+
+// ---------- the Drift Exchange: shares in the companies that move the Reach's goods (Nine only) ----------
+// Prices follow what their goods are worth across the hubs, what they own (ships, claims, refineries), news, and you.
+// Companies lose assets to raids, accidents and takeovers; a company gutted is delisted and a new one rises from what is left.
+// The ticker shows signs before things happen: new ships, hiring, contracts, inspectors. Some are only rumours.
+// Long or short; dividends every ten days; shorts pay a small daily fee and a margin call if losses outrun your credits.
+const STOCKS0 = [
+  {k: 'brice', n: 'Brinewell Ice Co.', tk: 'BIC', goods: ['water', 'ice'], home: ['brine', 'ostra', 'gallow'], p0: 42, vol: 0.018, div: 0.010, what: 'water and ice'},
+  {k: 'smelt', n: 'Cinder Guild Smelters', tk: 'CGS', goods: ['ore', 'alloys', 'plat'], home: ['cinder', 'gallow'], p0: 65, vol: 0.022, div: 0.012, what: 'ore, lead and metals'},
+  {k: 'halc', n: 'Halcyon Extraction', tk: 'HLX', goods: ['ptore', 'regolith', 'he3'], home: ['cinder', 'haldane', 'vesk'], p0: 120, vol: 0.03, div: 0.006, what: 'claims and rare ore'},
+  {k: 'valc', n: 'Valcourt Arms', tk: 'VAL', goods: ['arms'], home: ['meridian', 'haldane'], p0: 88, vol: 0.025, div: 0.008, what: 'weapons'},
+  {k: 'grain', n: 'Tolle Grain Co-op', tk: 'TGC', goods: ['food', 'fert'], home: ['tolle'], p0: 30, vol: 0.014, div: 0.014, what: 'food and fertiliser'},
+  {k: 'skim', n: 'Saturn Skimmers', tk: 'SSK', goods: ['fuelc', 'ch4', 'h2'], home: ['tolle', 'brine', 'vesk'], p0: 54, vol: 0.024, div: 0.010, what: 'fuel and gas'},
+  {k: 'cov', n: 'Covenant Lines', tk: 'COV', goods: [], home: ['meridian', 'haldane', 'tolle'], p0: 75, vol: 0.02, div: 0.011, what: 'passenger liners'}];
+// names for the companies that rise when one falls (by what they deal in)
+const STX_HEIRS = {brice: ['Europa Water Trust', 'Ostra Ice & Tide', 'Gallow Meltworks'], smelt: ['Belt Foundry Union', 'Gallow Lead & Iron', 'Cinder Free Smelters'], halc: ['Kessel Deepcore', 'Trojan Rock Holdings', 'Nightjar Extraction'],
+  valc: ['Haldane Ordnance', 'Spire Arms Combine', 'Meridian Defence Works'], grain: ['Titan Harvest', 'Tolle Common Granary', 'Ringfield Foods'], skim: ['Cassini Gasworks', 'Ringhaul Fuel', 'Titan Skim & Haul'], cov: ['Lamp Line Passage', 'Drift Liners', 'Haldane Passenger Co.']};
+const STX_HUBS = ['haldane', 'meridian', 'ostra', 'tolle', 'brine', 'cinder', 'vesk', 'gallow'];
+
+function stx(){
+  const x = G.stx = G.stx || {};
+  if (!x.co){ x.co = STOCKS0.map(s => ({k: s.k, base: s.k, n: s.n, tk: s.tk, p: s.p0, p0: s.p0, assets: 100, hist: [s.p0], born: G.day})); x.hold = {}; x.basis = {}; x.tick = []; x.pend = []; x.day = G.day; }
+  return x;
+}
+function stxDef(c){ return STOCKS0.find(s => s.k === c.base); }
+function stxCo(k){ return stx().co.find(c => c.k === k); }
+// what the company's goods fetch across the hubs, against their usual price (1 = normal)
+function stxDemand(c){
+  const d = stxDef(c); if (!d.goods.length) return 1 + 0.15 * Math.sin(G.day / 9 + c.p0);   // liners: steady, with a slow swing
+  let s = 0, n = 0;
+  for (const g of d.goods){ const C = CID[g]; if (!C) continue; for (const h of STX_HUBS){ try { const v = basePrice(h, g) / C.p; if (isFinite(v)) { s += v; n++; } } catch (e){} } }
+  return n ? s / n : 1;
+}
+function stxRand(){ return (Math.random() + Math.random() + Math.random() - 1.5) / 0.75; }   // roughly a bell curve, -2..2
+function stxTicker(t, mood, k){ const x = stx(); x.tick.unshift({d: G.day, t, m: mood || 'n', k}); if (x.tick.length > 30) x.tick.length = 30; }
+function stxNews(t, bad){ if (typeof netLog === 'function' && typeof NET !== 'undefined' && NET.on) netLog('EXCHANGE', t, bad ? 'warn' : 'sys', {k: 'trade', title: t}); if (typeof ecoNote === 'function') ecoNote(t, bad); }
+// something happens to a company: its assets change, and the price jumps at once
+function stxShock(c, dAssets, why, bad){
+  c.assets = Math.max(0, Math.min(180, c.assets + dAssets)); c.p = Math.max(0.5, c.p * (1 + dAssets / 100 * 0.55));
+  stxTicker(c.tk + (dAssets < 0 ? ' ▼ ' : ' ▲ ') + why, dAssets < 0 ? 'bad' : 'good', c.k);
+  if (Math.abs(dAssets) >= 6) stxNews(c.n + ': ' + why + '.', bad);
+  if (c.assets < 22) stxFall(c, why);
+}
+// a company gutted: delisted, and a new one rises from what is left
+function stxFall(c, why){
+  const x = stx(), hold = x.hold[c.k] || 0, salv = c.p * 0.15;
+  if (hold > 0){ const pay = Math.round(hold * salv); addCredits(pay, c.n + ' salvage payout'); stxNews(c.n + ' is finished. Your ' + hold + ' shares pay out ' + fmt(pay) + ' cr in salvage.', true); }
+  if (hold < 0){ const gain = Math.round(-hold * ((x.basis[c.k] || c.p) - salv)); addCredits(gain, 'Short on ' + c.n + ' closed'); stxNews(c.n + ' is finished. Your short closes with ' + fmt(gain) + ' cr profit.'); }
+  delete x.hold[c.k]; delete x.basis[c.k]; x.pend = x.pend.filter(p => p.k !== c.k);
+  const used = x.co.map(o => o.n), pool = (STX_HEIRS[c.base] || []).filter(n => !used.includes(n)), nm = pool.length ? pool[rint(0, pool.length - 1)] : c.n + ' (new)';
+  const d = stxDef(c), tk = nm.split(/\s+/).filter(w => /^[A-Z]/.test(w)).map(w => w[0]).join('').slice(0, 3).padEnd(3, 'X');
+  const n = {k: c.base + '-' + G.day + '-' + rint(10, 99), base: c.base, n: nm, tk, p: Math.round(d.p0 * (0.5 + Math.random() * 0.4)), p0: d.p0, assets: 60, hist: [], born: G.day};
+  n.hist = [n.p]; x.co[x.co.indexOf(c)] = n;
+  stxTicker(c.tk + ' delisted (' + why + '). ' + nm + ' (' + tk + ') lists at ' + n.p + ' cr.', 'bad', n.k);
+  stxNews(c.n + ' has gone under. ' + nm + ' takes what is left, and lists on the Exchange at ' + n.p + ' cr a share.', true);
+}
+// things that will happen soon: rolled ahead, so the ticker (and a hacked exchange) can see them coming
+const STX_UP = [['orders new haulers', 'new ships delivered', 8, 14], ['is hiring crews', 'new crews at work', 5, 10], ['wins a Concord contract', 'a Concord contract signed', 6, 12], ['opens a new berth', 'a new berth open', 4, 8], ['buys a rival\'s fleet', 'a rival\'s fleet bought', 10, 18]];
+const STX_DOWN = [['safety inspectors aboard', 'an accident: crews lost', -8, -16], ['a convoy is overdue', 'a convoy lost to raiders', -6, -14], ['quarrels with its Guild crews', 'a strike', -4, -9], ['auditors in its books', 'fraud found in its books', -10, -18], ['Talon interest in its routes', 'a depot taken by the Red Talon', -9, -20]];
+function stxRoll(){
+  const x = stx(); if (x.pend.filter(p => !p.done).length >= 6) return;
+  for (const c of x.co){ if (Math.random() > 0.06) continue; const up = Math.random() < 0.52, L = up ? STX_UP : STX_DOWN, e = L[rint(0, L.length - 1)], real = Math.random() < 0.8;
+    const at = G.day + rint(1, 3); x.pend.push({k: c.k, at, up, sign: e[0], what: e[1], d: rint(Math.min(e[2], e[3]), Math.max(e[2], e[3])), real});
+    stxTicker(c.tk + ' · ' + (real ? '' : 'rumour: ') + c.n + (up ? ' ' : ': ') + e[0], up ? 'sign' : 'warn', c.k); }
+}
+function stxDay(){
+  const x = stx(); if (x.day === G.day) return; x.day = G.day;
+  for (const p of x.pend) if (!p.done && p.at <= G.day){ p.done = 1; const c = stxCo(p.k); if (!c || !p.real) continue; stxShock(c, p.d, p.what, !p.up); }
+  x.pend = x.pend.filter(p => !p.done || G.day - p.at < 5);
+  for (const c of x.co.slice()){
+    const d = stxDef(c), fair = c.p0 * Math.pow(stxDemand(c), 1.2) * (0.4 + 0.6 * c.assets / 100);
+    c.p = Math.max(0.5, c.p * (1 + d.vol * stxRand()) + (fair - c.p) * 0.08);
+    c.assets += (100 - c.assets) * 0.02;   // companies slowly rebuild
+    c.hist.push(Math.round(c.p * 100) / 100); if (c.hist.length > 30) c.hist.shift();
+  }
+  // the Exchange's own events: a Lantern going quiet hurts the liners; trouble in the lanes sells guns
+  if (Math.random() < 0.04){ const c = stxCo('cov') || x.co.find(o => o.base === 'cov'); if (c) stxShock(c, -rint(5, 10), 'Lantern gaps delay the liners', true); }
+  if (Math.random() < 0.04){ const c = x.co.find(o => o.base === 'valc'); if (c) stxShock(c, rint(4, 9), 'raids in the lanes sell guns'); }
+  stxRoll();
+  // dividends every ten days; shorts pay them, plus a small daily fee to borrow the shares
+  let fee = 0;
+  for (const c of x.co){ const h = x.hold[c.k] || 0; if (h < 0) fee += -h * c.p * 0.0005; }
+  if (fee > 0) addCredits(-Math.round(fee), 'Short fees');
+  if (G.day % 10 === 0){ let pay = 0; for (const c of x.co){ const h = x.hold[c.k] || 0; if (h) pay += h * c.p * stxDef(c).div; } pay = Math.round(pay);
+    if (pay) addCredits(pay, pay > 0 ? 'Dividends' : 'Dividends owed on shorts'); }
+  stxMargin();
+}
+// shorts that have lost more than you have get closed for you
+function stxMargin(){
+  const x = stx(); let loss = 0; for (const c of x.co){ const h = x.hold[c.k] || 0; if (h < 0) loss += -h * (c.p - (x.basis[c.k] || c.p)); }
+  if (loss > 0 && loss > G.credits + stxLongValue()){ for (const c of x.co){ const h = x.hold[c.k] || 0; if (h < 0) stxTrade(c, -h, true); }
+    stxNews('Margin call: the Exchange closed your short positions. You lost more than you could cover.', true); }
+}
+function stxLongValue(){ const x = stx(); let v = 0; for (const c of x.co){ const h = x.hold[c.k] || 0; if (h > 0) v += h * c.p; } return v; }
+function stxShortValue(){ const x = stx(); let v = 0; for (const c of x.co){ const h = x.hold[c.k] || 0; if (h < 0) v += -h * c.p; } return v; }
+function stxFee(){ return G.loc === 'meridian' ? 0.005 : 0.01; }
+// buy (q > 0) or sell (q < 0) shares; selling past zero opens a short, buying back a short covers it.
+// A short costs nothing up front (only the fee): when you cover, you get or pay the difference from the price you shorted at.
+function stxTrade(c, q, forced){
+  const x = stx(), p = c.p, fee = Math.abs(q) * p * stxFee();
+  let h = x.hold[c.k] || 0, b = x.basis[c.k] || p, cash = -fee;
+  if (!forced){
+    const buyNew = q > 0 ? Math.max(0, q - Math.max(0, -h)) : 0, shortNew = q < 0 ? Math.max(0, -q - Math.max(0, h)) : 0;
+    if (buyNew * p + fee > G.credits + (h < 0 ? Math.min(q, -h) * (b - p) : 0)) return toast('Not enough credits', 'bad');
+    if (shortNew && stxShortValue() + shortNew * p > (G.credits + stxLongValue()) * 0.8) return toast('Not enough behind you to short that much', 'bad');
+  }
+  let r = q;
+  if (r > 0 && h < 0){ const cv = Math.min(r, -h); cash += cv * (b - p); h += cv; r -= cv; if (!h) b = p; }      // cover a short
+  if (r < 0 && h > 0){ const sl = Math.min(-r, h); cash += sl * p; h -= sl; r += sl; if (!h) b = p; }          // sell shares you hold
+  if (r > 0){ cash -= r * p; b = h > 0 ? (b * h + p * r) / (h + r) : p; h += r; }                              // buy more
+  if (r < 0){ b = h < 0 ? (b * -h + p * -r) / (-h - r) : p; h += r; }                                          // short more
+  if (h) { x.hold[c.k] = h; x.basis[c.k] = b; } else { delete x.hold[c.k]; delete x.basis[c.k]; }
+  addCredits(Math.round(cash), (q > 0 ? 'Bought ' : 'Sold ') + Math.abs(q) + ' ' + c.tk);
+  c.p = Math.max(0.5, c.p * (1 + Math.sign(q) * Math.min(0.03, Math.abs(q) / 4000)));   // a big order moves the price a little
+  if (!forced) sfx('cash');
+}
+// you, in the lanes: destroying a company's ships costs it assets
+function stxKill(e){
+  if (!ECO_ON || !G.stx) return; const x = stx(), cls = e.cls;
+  let pool = null;
+  if (cls === 'hauler' || cls === 'trader') pool = x.co.filter(c => stxDef(c).home.includes(S.sys) && stxDef(c).goods.length);
+  else if (cls === 'miner') pool = x.co.filter(c => ['halc', 'smelt'].includes(c.base));
+  else if (cls === 'liner' || cls === 'shuttle') pool = x.co.filter(c => c.base === 'cov');
+  if (!pool || !pool.length) return;
+  const c = pool[rint(0, pool.length - 1)]; stxShock(c, -rint(2, 5), 'a ship lost near ' + hubName(S.sys), false);
+}
+
+// ---------- the screen ----------
+function openExchangeStx(sel){
+  if (!G) return; stxDay(); const x = stx();
+  openPanel('Drift Exchange', body => {
+    const lv = stxLongValue(), sv = stxShortValue();
+    let pl = 0; for (const c of x.co){ const h = x.hold[c.k] || 0; if (h) pl += h * (c.p - (x.basis[c.k] || c.p)); }
+    body.appendChild(h('div', {class: 'sub'}, 'Shares in the companies that move the Reach\'s goods. Prices move a day at a time with demand, what they own, news, and you. Dividends every ten days. Fee ' + (stxFee() * 100) + '%' + (G.loc === 'meridian' ? ' (Meridian rate)' : ' (0.5% at Meridian)') + '.'));
+    body.appendChild(h('div', {class: 'item'}, h('div', {}, 'Credits ', h('b', {}, fmt(G.credits)), ' · shares held ', h('b', {}, fmt(Math.round(lv))), sv ? [' · short ', h('b', {}, fmt(Math.round(sv)))] : null, ' · profit ', h('b', {style: 'color:' + (pl >= 0 ? '#7fe0d0' : '#ff8a6a')}, (pl >= 0 ? '+' : '') + fmt(Math.round(pl))))));
+    // the ticker: signs before things happen
+    const tk = h('div', {class: 'stx-tick'}); for (const t of x.tick.slice(0, 8)) tk.appendChild(h('div', {class: 'stx-t ' + t.m}, h('span', {}, 'Day ' + t.d), ' ' + t.t));
+    if (!x.tick.length) tk.appendChild(h('div', {class: 'stx-t'}, 'Quiet on the wire. Signs of growth and trouble show here before they land.'));
+    body.appendChild(h('h3', {}, 'Ticker')); body.appendChild(tk);
+    body.appendChild(h('h3', {}, 'Companies'));
+    for (const c of x.co){
+      const d = stxDef(c), hd = x.hold[c.k] || 0, prev = c.hist.length > 1 ? c.hist[c.hist.length - 2] : c.p, ch = (c.p - prev) / prev * 100;
+      const cv = h('canvas', {width: 220, height: 44, style: 'width:110px;height:22px;vertical-align:middle;margin-left:8px;'});
+      const box = h('div', {class: 'item' + (sel === c.k ? ' on' : '')},
+        h('div', {class: 'row between'}, h('div', {}, h('b', {}, c.n), ' ', h('span', {class: 'sub'}, c.tk + ' · ' + d.what)), h('div', {}, h('b', {}, c.p.toFixed(2) + ' cr'), ' ', h('span', {style: 'color:' + (ch >= 0 ? '#7fe0d0' : '#ff8a6a')}, (ch >= 0 ? '▲' : '▼') + Math.abs(ch).toFixed(1) + '%'), cv)),
+        h('div', {class: 'sub'}, 'Assets ' + Math.round(c.assets) + ' · demand ' + Math.round(stxDemand(c) * 100) + '%' + (hd ? ' · you ' + (hd > 0 ? 'hold ' + hd : 'are short ' + (-hd)) + ' (at ' + (x.basis[c.k] || c.p).toFixed(2) + ')' : '')));
+      const row = h('div', {class: 'btnrow'}); const go = q => () => { stxTrade(c, q); openExchangeStx(c.k); };
+      for (const q of [10, 100]) row.appendChild(h('button', {class: 'sm', onclick: go(q)}, (hd < 0 ? 'Cover ' : 'Buy ') + q));
+      row.appendChild(h('button', {class: 'sm', onclick: go(-10)}, (hd > 0 ? 'Sell ' : 'Short ') + 10));
+      row.appendChild(h('button', {class: 'sm', onclick: go(-100)}, (hd > 0 ? 'Sell ' : 'Short ') + 100));
+      if (hd) row.appendChild(h('button', {class: 'sm b', onclick: go(-hd)}, hd > 0 ? 'Sell all' : 'Cover all'));
+      box.appendChild(row); body.appendChild(box);
+      requestAnimationFrame(() => { const g = cv.getContext('2d'), H = c.hist, lo = Math.min(...H), hi = Math.max(...H), sp = hi - lo || 1; g.strokeStyle = H[H.length - 1] >= H[0] ? '#7fe0d0' : '#ff8a6a'; g.lineWidth = 2.5; g.beginPath();
+        H.forEach((v, i) => { const px = i / Math.max(1, H.length - 1) * 216 + 2, py = 40 - (v - lo) / sp * 36; i ? g.lineTo(px, py) : g.moveTo(px, py); }); g.stroke(); });
+    }
+    body.appendChild(h('div', {class: 'note'}, 'Short selling: you borrow shares and sell them, then buy them back later. If the price falls you keep the difference; if it rises you pay it, plus dividends and a small daily fee. Lose more than you have and the Exchange closes your shorts.'));
+  });
+}
+
+// hooks: your kills in the lanes, and the Exchange's own records to crack at Meridian (insider trading)
+if (typeof kill === 'function'){ const _stxK = kill; kill = function(e, byPlayer){ _stxK(e, byPlayer); if (byPlayer) try { stxKill(e); } catch (er){} }; }
+if (typeof econServers === 'function'){ const _stxS = econServers; econServers = function(sys){
+  const out = _stxS(sys);
+  for (const o of out) if (/Halcyon|Claim deeds/.test(o.short) && !o._stx){ const c0 = o.core; o._stx = 1; o.core = () => { const r = c0(); const h = stx().co.find(c => c.base === 'halc'); if (h) stxShock(h, -rint(5, 9), 'its systems breached', true); return r; }; }   // hitting Halcyon hits its shares
+  if (sys === 'meridian' && ECO_ON) out.push({k: 'stx:' + G.day, n: 'Drift Exchange · order books', short: 'Exchange records', lvl: 3, ice: iceFor(3), desc: 'Who is buying what, and what the companies have not told anyone yet.',
+    done: () => stx().peek === G.day, core: () => { const x = stx(); x.peek = G.day; G.heat = (G.heat || 0) + 4; addXP(18);
+      const up = x.pend.filter(p => !p.done); if (!up.length) return ['The order books are quiet. Nothing big is coming in the next few days.', 'Insider trading: your heat is up.'];
+      const lines = up.slice(0, 5).map(p => { const c = stxCo(p.k); return (c ? c.n : p.k) + ': ' + (p.real ? (p.up ? 'GOOD — ' : 'BAD — ') + p.what + ', day ' + p.at : 'nothing to it, the talk about "' + p.sign + '" is only a rumour'); });
+      for (const l of lines) logAdd('trade', 'Exchange tip · ' + l, l);
+      return lines.concat(['Saved to your log (Commerce). Insider trading: your heat is up.']); }});
+  return out; }; }
 
 // ===================== boot, input, audio, loop =====================
 let MODE = 'title';
