@@ -16863,13 +16863,16 @@ function openLaunch(){
   }
   openPanel('Hangar · '+G.shipName, body => {
     const st = shipStats();
-    const missing = Math.max(0, st.hull - G.hp);
+    const missing = Math.max(0, Math.round(st.hull - G.hp));   // a scratch under one point isn't damage
     const per = 8*(1-G.skills.engineering*0.1);
     const cost = Math.ceil(missing*per);
     body.appendChild(h('div',{class:'item'}, h('b',{},HULLS[G.hull].n), h('div',{class:'sub'}, 'Hull '+Math.round(G.hp)+'/'+st.hull+' · Shields recharged · Missiles '+G.missiles+'/'+st.rack+' · Cargo '+cargoUsed()+'/'+st.cargo)));
     const mech = ST && ST.npcs.find(n=>n.shop==='W');
+    if (missing>0 && typeof ECO_ON!=='undefined' && ECO_ON){ body.appendChild(h('div',{class:'item'}, h('div',{class:'sub'}, 'Hull damaged: '+Math.round(G.hp)+'/'+st.hull+'. The shipyard can repair it.'), h('div',{class:'btnrow'}, h('button',{class:'b', onclick:()=>{ closePanel(); openShipyard(); }}, 'Go to the shipyard')))); }
+    else {
     if (missing>0 && mech) body.appendChild(h('div',{class:'item'}, h('div',{class:'sub'}, 'Hull damaged: '+Math.round(G.hp)+'/'+st.hull+'. '+mech.def.n+', the hangar mechanic, can fix that.'), h('div',{class:'btnrow'}, h('button',{class:'b', onclick:()=>{ closePanel(); openDialog(mech.def); }}, 'Talk to '+mech.def.n.split(' ')[0]))));
     if (missing>0 && !mech) body.appendChild(h('div',{class:'btnrow'}, h('button',{class:'b', disabled:G.credits<1?'':false, onclick:()=>{ const n=Math.min(missing, Math.floor(G.credits/per)); G.hp+=n; G.credits-=Math.ceil(n*per); sfx('good'); UI.refresh(); }}, 'Repair hull — '+fmt(cost)+' cr')));
+    }
     if (G.missions.length) body.appendChild(h('div',{class:'note'}, 'Active contracts: '+G.missions.map(m=>m.title).join(' · ')));
     if (huntedHere(G.loc)){
       const fee = 400;
