@@ -18242,6 +18242,10 @@ const STX_HUBS = ['haldane', 'meridian', 'ostra', 'tolle', 'brine', 'cinder', 'v
 function stx(){
   const x = G.stx = G.stx || {};
   if (!x.co){ x.co = STOCKS0.map(s => ({k: s.k, base: s.k, n: s.n, tk: s.tk, p: s.p0, p0: s.p0, assets: 100, hist: [s.p0], born: G.day})); x.hold = {}; x.basis = {}; x.tick = []; x.pend = []; x.day = G.day; }
+  // a market with a past: fill in 30 days of history before you arrived (also for saves made before this)
+  for (const c of x.co) if (c.hist.length < 30){ const d = stxDef(c), back = []; let v = c.hist[0];
+    for (let i = c.hist.length; i < 30; i++){ v = Math.max(0.5, v / (1 + d.vol * stxRand()) + (c.p0 - v) * 0.04); back.unshift(Math.round(v * 100) / 100); }
+    c.hist = back.concat(c.hist); c.ohlc = null; }
   return x;
 }
 function stxDef(c){ return STOCKS0.find(s => s.k === c.base); }
@@ -18421,7 +18425,7 @@ function stxRender(){
   const gain = hd * (c.p - bs);
   main.appendChild(h('div', {class: 'sx-you'}, hd > 0 ? 'You own ' + hd + ' shares, bought at ' + bs.toFixed(2) + ' cr each. You are ' + (gain >= 0 ? 'up ' : 'down ') + fmt(Math.abs(Math.round(gain))) + ' cr.'
     : hd < 0 ? 'You are betting ' + (-hd) + ' shares will fall, from ' + bs.toFixed(2) + ' cr. So far you are ' + (gain >= 0 ? 'up ' : 'down ') + fmt(Math.abs(Math.round(gain))) + ' cr.'
-    : 'You own no shares in ' + c.n + '.'));
+    : 'You own no shares in ' + c.n.replace(/\.$/, '') + '.'));
   const act = n => () => { stxTrade(c, n); stxRender(); }, fee = stxFee();
   const btns = h('div', {class: 'sx-bs'});
   if (hd >= 0){ btns.appendChild(h('button', {class: 'buy', onclick: act(10)}, 'Buy 10', h('small', {}, fmt(Math.round(10 * c.p * (1 + fee))) + ' cr')));
