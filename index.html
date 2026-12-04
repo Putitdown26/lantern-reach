@@ -18391,137 +18391,103 @@ function closeExchangeStx(){ const el = document.getElementById('stx'); if (el) 
 function stxRender(){
   const el = document.getElementById('stx'); if (!el || el.style.display === 'none') return;
   const x = stx(), c = stxCo(STXV.sel) || x.co[0], d = stxDef(c), hd = x.hold[c.k] || 0, bs = x.basis[c.k] || c.p;
-  const lv = stxLongValue(), sv = stxShortValue(); let pl = 0; for (const o of x.co){ const q = x.hold[o.k] || 0; if (q) pl += q * (o.p - (x.basis[o.k] || o.p)); }
-  const idx = stxIndex(), chg = (o) => { const H = o.hist, a = H.length > 1 ? H[H.length - 2] : o.p; return (o.p - a) / a * 100; };
-  const pct = v => (v >= 0 ? '+' : '') + v.toFixed(2) + '%', col = v => v >= 0 ? 'up' : 'dn', f2 = v => v.toFixed(2);
+  const today = o => { const H = o.hist, a = H.length > 1 ? H[H.length - 2] : o.p; return (o.p - a) / a * 100; };
+  const arrow = v => (v >= 0 ? '▲ ' : '▼ ') + Math.abs(v).toFixed(1) + '%', col = v => v >= 0 ? 'up' : 'dn';
+  let worth = 0, pl = 0; for (const o of x.co){ const q = x.hold[o.k] || 0; if (q > 0) worth += q * o.p; if (q) pl += q * (o.p - (x.basis[o.k] || o.p)); }
   el.innerHTML = '';
-  // header: name, index, your money
-  const ix0 = (() => { let s = 0; for (const o of x.co){ const H = o.hist; s += (H.length > 1 ? H[H.length - 2] : o.p) / o.p0; } return s / x.co.length * 1000; })();
+  // top: your money
   el.appendChild(h('div', {class: 'sx-top'},
-    h('div', {class: 'sx-brand'}, h('b', {}, 'DRIFT EXCHANGE'), h('span', {}, 'Day ' + G.day + ' · ' + (G.loc === 'meridian' ? 'Meridian floor · fee 0.5%' : hubName(G.loc) + ' terminal · fee 1%'))),
-    h('div', {class: 'sx-idx'}, h('span', {}, 'DRIFT 7'), h('b', {}, idx.toFixed(1)), h('i', {class: col(idx - ix0)}, pct((idx - ix0) / ix0 * 100))),
-    h('div', {class: 'sx-acct'}, h('div', {}, h('span', {}, 'CASH'), h('b', {}, fmt(G.credits))), h('div', {}, h('span', {}, 'HELD'), h('b', {}, fmt(Math.round(lv)))),
-      sv ? h('div', {}, h('span', {}, 'SHORT'), h('b', {}, fmt(Math.round(sv)))) : null, h('div', {}, h('span', {}, 'P/L'), h('b', {class: col(pl)}, (pl >= 0 ? '+' : '') + fmt(Math.round(pl))))),
-    h('button', {class: 'sx-x', onclick: closeExchangeStx}, '✕ CLOSE')));
-  // tape
-  const tape = h('div', {class: 'sx-tape'}), run = h('div', {class: 'sx-run'});
-  for (let k = 0; k < 2; k++) for (const o of x.co){ const v = chg(o); run.appendChild(h('span', {}, h('b', {}, o.tk), ' ' + f2(o.p) + ' ', h('i', {class: col(v)}, (v >= 0 ? '▲' : '▼') + Math.abs(v).toFixed(2) + '%'))); }
-  tape.appendChild(run); el.appendChild(tape);
-  // watchlist
-  const wl = h('div', {class: 'sx-wl'}, h('div', {class: 'sx-h'}, 'MARKETS'));
-  const tb = h('table', {}, h('tr', {}, h('th', {}, 'SYM'), h('th', {}, 'LAST'), h('th', {}, 'CHG'), h('th', {}, '30D')));
-  for (const o of x.co){ const v = chg(o), q = x.hold[o.k] || 0, sp = h('canvas', {width: 120, height: 36});
-    const tr = h('tr', {class: o.k === c.k ? 'on' : '', onclick: () => { STXV.sel = o.k; sfx('click'); stxRender(); }},
-      h('td', {}, h('b', {}, o.tk), q ? h('em', {class: q > 0 ? 'up' : 'dn'}, q > 0 ? ' ●' : ' ◌') : null, h('small', {}, o.n)), h('td', {}, f2(o.p)), h('td', {class: col(v)}, pct(v)), h('td', {}, sp));
-    tb.appendChild(tr); requestAnimationFrame(() => stxSpark(sp, o.hist.slice(-30))); }
-  wl.appendChild(tb); el.appendChild(wl);
-  // chart
-  const ch = h('div', {class: 'sx-chart'}), cv = h('canvas', {});
-  const H = c.ohlc.slice(-STXV.range).map(r => r.slice()); { const L = H[H.length - 1]; L[3] = c.p; L[1] = Math.max(L[1], c.p); L[2] = Math.min(L[2], c.p); }   // today's candle moves with the live price
-  const v1 = chg(c), hi = Math.max(...H.map(r => r[1])), lo = Math.min(...H.map(r => r[2]));
-  ch.appendChild(h('div', {class: 'sx-ch'}, h('div', {}, h('b', {}, c.tk), h('span', {}, c.n)), h('div', {class: 'sx-last'}, h('b', {}, f2(c.p)), h('i', {class: col(v1)}, (v1 >= 0 ? '▲ ' : '▼ ') + pct(v1))),
-    h('div', {class: 'sx-rng'}, ...[[10, '10D'], [30, '30D'], [90, '90D']].map(([n, l]) => h('button', {class: STXV.range === n ? 'on' : '', onclick: () => { STXV.range = n; stxRender(); }}, l)),
-      h('button', {class: STXV.kind === 'candle' ? 'on' : '', onclick: () => { STXV.kind = STXV.kind === 'candle' ? 'line' : 'candle'; stxRender(); }}, STXV.kind === 'candle' ? 'CANDLES' : 'LINE'))));
-  ch.appendChild(h('div', {class: 'sx-ohlc'}, 'O ' + f2(H[H.length - 1][0]) + '  H ' + f2(H[H.length - 1][1]) + '  L ' + f2(H[H.length - 1][2]) + '  C ' + f2(H[H.length - 1][3]) + '   range ' + f2(lo) + ' – ' + f2(hi) + '   vol ' + fmt(H[H.length - 1][4])));
-  ch.appendChild(cv); el.appendChild(ch); requestAnimationFrame(() => stxChart(cv, H, hd ? bs : null));
-  // order ticket
-  const fee = stxFee(), q = Math.max(1, STXV.qty | 0), est = q * c.p, maxBuy = Math.max(0, Math.floor(G.credits / (c.p * (1 + fee))));
-  const qi = h('input', {type: 'number', min: 1, value: q, oninput: e => { STXV.qty = Math.max(1, parseInt(e.target.value) || 1); const es = document.getElementById('sx-est'); if (es) es.textContent = fmt(Math.round(STXV.qty * c.p)) + ' cr + ' + fmt(Math.round(STXV.qty * c.p * fee)) + ' fee'; }});
-  const act = (n) => () => { stxTrade(c, n); stxRender(); };
-  const ord = h('div', {class: 'sx-ord'}, h('div', {class: 'sx-h'}, 'ORDER · ' + c.tk),
-    h('div', {class: 'sx-pos'}, hd ? [h('div', {}, h('span', {}, hd > 0 ? 'HOLDING' : 'SHORT'), h('b', {}, Math.abs(hd) + ' @ ' + f2(bs))), h('div', {}, h('span', {}, 'VALUE'), h('b', {}, fmt(Math.round(Math.abs(hd) * c.p)))),
-      h('div', {}, h('span', {}, 'P/L'), h('b', {class: col(hd * (c.p - bs))}, (hd * (c.p - bs) >= 0 ? '+' : '') + fmt(Math.round(hd * (c.p - bs))) + ' (' + pct((c.p - bs) / bs * 100 * Math.sign(hd)) + ')'))]
-      : h('div', {class: 'sx-dim'}, 'No position.')),
-    h('div', {class: 'sx-qty'}, h('span', {}, 'QTY'), qi, ...[10, 100, 1000].map(n => h('button', {onclick: () => { STXV.qty = n; stxRender(); }}, n)), h('button', {onclick: () => { STXV.qty = Math.max(1, maxBuy); stxRender(); }}, 'MAX')),
-    h('div', {class: 'sx-est', id: 'sx-est'}, fmt(Math.round(est)) + ' cr + ' + fmt(Math.round(est * fee)) + ' fee'),
-    h('div', {class: 'sx-bs'}, h('button', {class: 'buy', onclick: act(q)}, hd < 0 ? 'COVER' : 'BUY'), h('button', {class: 'sell', onclick: act(-q)}, hd > 0 ? 'SELL' : 'SHORT')),
-    hd ? h('button', {class: 'sx-close', onclick: act(-hd)}, hd > 0 ? 'SELL ALL ' + hd : 'COVER ALL ' + (-hd)) : null,
-    h('div', {class: 'sx-prof'}, h('div', {class: 'sx-h'}, 'COMPANY'),
-      h('div', {}, h('span', {}, 'Deals in'), h('b', {}, d.what)), h('div', {}, h('span', {}, 'Based at'), h('b', {}, d.home.map(hubName).join(', '))),
-      h('div', {}, h('span', {}, 'Assets'), h('b', {}, Math.round(c.assets)), h('em', {class: 'sx-bar'}, h('i', {style: 'width:' + Math.min(100, c.assets / 1.8) + '%;background:' + (c.assets < 40 ? '#ff7a5a' : '#7fe0d0')}))),
-      h('div', {}, h('span', {}, 'Demand'), h('b', {}, Math.round(stxDemand(c) * 100) + '%')), h('div', {}, h('span', {}, 'Dividend'), h('b', {}, (d.div * 100).toFixed(1) + '% / 10 days')),
-      h('div', {}, h('span', {}, 'Listed'), h('b', {}, c.born ? 'day ' + c.born : 'founding'))));
-  el.appendChild(ord);
-  // the wire
-  const wire = h('div', {class: 'sx-wire'}, h('div', {class: 'sx-h'}, 'NEWS WIRE · signs before things land; some are rumours'));
-  for (const t of x.tick.slice(0, 14)) wire.appendChild(h('div', {class: 'sx-w ' + t.m, onclick: () => { if (t.k && stxCo(t.k)){ STXV.sel = t.k; stxRender(); } }}, h('span', {}, 'D' + t.d), t.t));
-  if (!x.tick.length) wire.appendChild(h('div', {class: 'sx-w'}, 'Quiet on the wire.'));
-  wire.appendChild(h('div', {class: 'sx-help'}, 'Short: sell shares you have borrowed and buy them back later. A fall is your profit; a rise is your loss, plus dividends and a small daily fee. Lose more than you have and the Exchange closes your shorts.'));
+    h('div', {class: 'sx-brand'}, h('b', {}, 'DRIFT EXCHANGE'), h('span', {}, 'Buy shares in companies. If they do well, your shares are worth more.')),
+    h('div', {class: 'sx-acct'}, h('div', {}, h('span', {}, 'Your credits'), h('b', {}, fmt(G.credits))), h('div', {}, h('span', {}, 'Your shares are worth'), h('b', {}, fmt(Math.round(worth)))),
+      h('div', {}, h('span', {}, 'Profit so far'), h('b', {class: col(pl)}, (pl >= 0 ? '+' : '') + fmt(Math.round(pl))))),
+    h('button', {class: 'sx-x', onclick: closeExchangeStx}, '✕ Close')));
+  // left: the companies
+  const wl = h('div', {class: 'sx-wl'}, h('div', {class: 'sx-h'}, 'Companies'));
+  for (const o of x.co){ const v = today(o), q = x.hold[o.k] || 0;
+    wl.appendChild(h('div', {class: 'sx-co' + (o.k === c.k ? ' on' : ''), onclick: () => { STXV.sel = o.k; sfx('click'); stxRender(); }},
+      h('div', {}, h('b', {}, o.n), h('small', {}, stxDef(o).what + (q > 0 ? ' · you own ' + q : q < 0 ? ' · betting it falls' : ''))),
+      h('div', {class: 'sx-pr'}, h('b', {}, o.p.toFixed(2)), h('i', {class: col(v)}, arrow(v))))); }
+  el.appendChild(wl);
+  // middle: the chosen company, its chart, and the buttons
+  const v1 = today(c), main = h('div', {class: 'sx-main'}), cv = h('canvas', {});
+  main.appendChild(h('div', {class: 'sx-ch'}, h('div', {}, h('b', {}, c.n), h('span', {}, 'Sells ' + d.what + ' · based at ' + d.home.map(hubName).join(', '))),
+    h('div', {class: 'sx-last'}, h('b', {}, c.p.toFixed(2) + ' cr'), h('i', {class: col(v1)}, arrow(v1) + ' today'))));
+  main.appendChild(h('div', {class: 'sx-cap'}, 'Price over the last 30 days'));
+  main.appendChild(cv);
+  const health = c.assets > 90 ? 'Strong' : c.assets > 60 ? 'Steady' : c.assets > 35 ? 'Struggling' : 'In trouble', dm = stxDemand(c), dem = dm > 1.1 ? 'High' : dm < 0.92 ? 'Low' : 'Normal';
+  main.appendChild(h('div', {class: 'sx-facts'}, h('div', {}, h('span', {}, 'Company health'), h('b', {class: c.assets > 60 ? 'up' : 'dn'}, health)), h('div', {}, h('span', {}, 'Demand for what they sell'), h('b', {}, dem)),
+    h('div', {}, h('span', {}, 'Pays you every 10 days'), h('b', {}, (stxDef(c).div * 100).toFixed(1) + '% of what your shares are worth'))));
+  // what you hold, in plain words
+  const gain = hd * (c.p - bs);
+  main.appendChild(h('div', {class: 'sx-you'}, hd > 0 ? 'You own ' + hd + ' shares, bought at ' + bs.toFixed(2) + ' cr each. You are ' + (gain >= 0 ? 'up ' : 'down ') + fmt(Math.abs(Math.round(gain))) + ' cr.'
+    : hd < 0 ? 'You are betting ' + (-hd) + ' shares will fall, from ' + bs.toFixed(2) + ' cr. So far you are ' + (gain >= 0 ? 'up ' : 'down ') + fmt(Math.abs(Math.round(gain))) + ' cr.'
+    : 'You own no shares in ' + c.n + '.'));
+  const act = n => () => { stxTrade(c, n); stxRender(); }, fee = stxFee();
+  const btns = h('div', {class: 'sx-bs'});
+  if (hd >= 0){ btns.appendChild(h('button', {class: 'buy', onclick: act(10)}, 'Buy 10', h('small', {}, fmt(Math.round(10 * c.p * (1 + fee))) + ' cr')));
+    btns.appendChild(h('button', {class: 'buy', onclick: act(100)}, 'Buy 100', h('small', {}, fmt(Math.round(100 * c.p * (1 + fee))) + ' cr')));
+    if (hd > 0){ btns.appendChild(h('button', {class: 'sell', onclick: act(-Math.min(10, hd))}, 'Sell ' + Math.min(10, hd))); btns.appendChild(h('button', {class: 'sell', onclick: act(-hd)}, 'Sell all ' + hd)); } }
+  if (hd <= 0){ if (hd < 0) btns.appendChild(h('button', {class: 'sell', onclick: act(-hd)}, 'End my bet', h('small', {}, (gain >= 0 ? 'collect ' : 'pay ') + fmt(Math.abs(Math.round(gain))) + ' cr')));
+    btns.appendChild(h('button', {class: 'bet', onclick: act(-10)}, 'Bet it falls (10)', h('small', {}, 'short selling'))); }
+  main.appendChild(btns);
+  main.appendChild(h('div', {class: 'sx-help'}, hd < 0 || hd === 0 ? 'Betting it falls ("short selling"): you win the drop in price, and lose if it rises. Small fee each day.' : 'Each trade costs ' + (fee * 100) + '%' + (G.loc === 'meridian' ? '' : ' (half that at Meridian)') + '.'));
+  el.appendChild(main); requestAnimationFrame(() => stxChart(cv, c.hist.slice(-30).concat([]).map((v, i, a) => i === a.length - 1 ? c.p : v), hd ? bs : null));
+  // right: what's happening
+  const wire = h('div', {class: 'sx-wire'}, h('div', {class: 'sx-h'}, 'What\'s happening'));
+  for (const t of x.tick.slice(0, 10)){ const co = t.k && stxCo(t.k), rum = /rumour/.test(t.t), txt = t.t.replace(/^[A-Z]{3} [·▲▼] /, '').replace(/^rumour: /, '');
+    wire.appendChild(h('div', {class: 'sx-w ' + t.m, onclick: () => { if (co){ STXV.sel = t.k; stxRender(); } }}, h('span', {}, 'Day ' + t.d + (rum ? ' · rumour' : '')),
+      (t.m === 'good' || t.m === 'bad') && co ? co.n + ': ' + txt : txt)); }
+  if (!x.tick.length) wire.appendChild(h('div', {class: 'sx-w'}, 'Nothing yet. News about the companies shows here, often before it hits the price.'));
+  wire.appendChild(h('div', {class: 'sx-help'}, 'Yellow news is a sign something good is coming; orange, something bad. Some are only rumours.'));
   el.appendChild(wire);
 }
 function stxSpark(cv, H){ const g = cv.getContext('2d'), W = cv.width, Hh = cv.height; if (H.length < 2) return; const lo = Math.min(...H), hi = Math.max(...H), sp = hi - lo || 1;
   g.strokeStyle = H[H.length - 1] >= H[0] ? '#3fd39a' : '#ff6a55'; g.lineWidth = 2; g.beginPath(); H.forEach((v, i) => { const px = i / (H.length - 1) * (W - 4) + 2, py = Hh - 3 - (v - lo) / sp * (Hh - 6); i ? g.lineTo(px, py) : g.moveTo(px, py); }); g.stroke(); }
 function stxChart(cv, H, basis){
-  const r = cv.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1), W = Math.max(200, r.width), Hh = Math.max(160, r.height);
+  const r = cv.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1), W = Math.max(200, r.width), Hh = Math.max(140, r.height);
   cv.width = W * dpr; cv.height = Hh * dpr; const g = cv.getContext('2d'); g.scale(dpr, dpr);
-  const padR = 58, padB = 22, volH = Math.round((Hh - padB) * 0.2), plotH = Hh - padB - volH - 8, n = H.length;
-  let hi = Math.max(...H.map(q => q[1])), lo = Math.min(...H.map(q => q[2])); if (basis){ hi = Math.max(hi, basis); lo = Math.min(lo, basis); } const pad = (hi - lo) * 0.08 || hi * 0.05; hi += pad; lo -= pad;
-  const X = i => (i + 0.5) / n * (W - padR), Y = v => 6 + (hi - v) / (hi - lo) * (plotH - 6), vmax = Math.max(...H.map(q => q[4])) || 1;
-  g.fillStyle = '#05080d'; g.fillRect(0, 0, W, Hh);
-  // grid and price axis
-  g.font = '11px ui-monospace, Menlo, Consolas, monospace'; g.textAlign = 'left';
-  for (let k = 0; k <= 5; k++){ const v = lo + (hi - lo) * k / 5, y = Y(v); g.strokeStyle = 'rgba(120,150,180,0.10)'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, y); g.lineTo(W - padR, y); g.stroke(); g.fillStyle = '#6f8396'; g.fillText(v.toFixed(2), W - padR + 6, y + 4); }
-  const step = Math.max(1, Math.round(n / 6)); g.textAlign = 'center';
-  for (let i = 0; i < n; i += step){ const x0 = X(i); g.strokeStyle = 'rgba(120,150,180,0.07)'; g.beginPath(); g.moveTo(x0, 0); g.lineTo(x0, Hh - padB); g.stroke(); g.fillStyle = '#6f8396'; g.fillText('D' + H[i][5], x0, Hh - 6); }
-  // volume
-  for (let i = 0; i < n; i++){ const q = H[i], up = q[3] >= q[0], bh = q[4] / vmax * volH, bw = Math.max(1, (W - padR) / n * 0.6); g.fillStyle = up ? 'rgba(63,211,154,0.35)' : 'rgba(255,106,85,0.35)'; g.fillRect(X(i) - bw / 2, Hh - padB - bh, bw, bh); }
-  if (STXV.kind === 'line'){ // line with area
-    const gr = g.createLinearGradient(0, 0, 0, plotH); const up = H[n - 1][3] >= H[0][3]; gr.addColorStop(0, up ? 'rgba(63,211,154,0.28)' : 'rgba(255,106,85,0.28)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-    g.beginPath(); H.forEach((q, i) => i ? g.lineTo(X(i), Y(q[3])) : g.moveTo(X(i), Y(q[3]))); g.lineTo(X(n - 1), plotH); g.lineTo(X(0), plotH); g.closePath(); g.fillStyle = gr; g.fill();
-    g.beginPath(); H.forEach((q, i) => i ? g.lineTo(X(i), Y(q[3])) : g.moveTo(X(i), Y(q[3]))); g.strokeStyle = up ? '#3fd39a' : '#ff6a55'; g.lineWidth = 2; g.stroke();
-  } else { // candles
-    const bw = Math.max(2, (W - padR) / n * 0.62);
-    for (let i = 0; i < n; i++){ const [o, hh, ll, cl] = H[i], up = cl >= o, x0 = X(i); g.strokeStyle = g.fillStyle = up ? '#3fd39a' : '#ff6a55';
-      g.lineWidth = 1; g.beginPath(); g.moveTo(x0, Y(hh)); g.lineTo(x0, Y(ll)); g.stroke(); const y1 = Y(Math.max(o, cl)), y2 = Y(Math.min(o, cl)); g.fillRect(x0 - bw / 2, y1, bw, Math.max(1, y2 - y1)); }
-  }
-  // your average price
-  if (basis){ const y = Y(basis); g.setLineDash([5, 4]); g.strokeStyle = '#ffd25a'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, y); g.lineTo(W - padR, y); g.stroke(); g.setLineDash([]); g.fillStyle = '#ffd25a'; g.textAlign = 'left'; g.fillText('YOU ' + basis.toFixed(2), 6, y - 4); }
-  // last price tag
-  const last = H[n - 1][3], yl = Y(last); g.fillStyle = last >= H[n - 1][0] ? '#3fd39a' : '#ff6a55'; g.fillRect(W - padR + 1, yl - 9, padR - 2, 18); g.fillStyle = '#05080d'; g.textAlign = 'left'; g.fillText(last.toFixed(2), W - padR + 6, yl + 4);
+  const n = H.length; if (n < 2) return; const padR = 54, padB = 20;
+  let hi = Math.max(...H), lo = Math.min(...H); if (basis){ hi = Math.max(hi, basis); lo = Math.min(lo, basis); } const pad = (hi - lo) * 0.12 || hi * 0.05; hi += pad; lo -= pad;
+  const X = i => i / (n - 1) * (W - padR - 8) + 4, Y = v => 6 + (hi - v) / (hi - lo) * (Hh - padB - 12), up = H[n - 1] >= H[0];
+  g.font = '12px Barlow, sans-serif'; g.textAlign = 'left';
+  for (let k = 0; k <= 3; k++){ const v = lo + (hi - lo) * k / 3, y = Y(v); g.strokeStyle = 'rgba(140,160,180,0.12)'; g.beginPath(); g.moveTo(0, y); g.lineTo(W - padR, y); g.stroke(); g.fillStyle = '#7d8c9a'; g.fillText(v.toFixed(0), W - padR + 8, y + 4); }
+  g.fillStyle = '#7d8c9a'; g.fillText('30 days ago', 4, Hh - 4); g.textAlign = 'right'; g.fillText('today', W - padR - 4, Hh - 4);
+  const gr = g.createLinearGradient(0, 0, 0, Hh); gr.addColorStop(0, up ? 'rgba(63,211,154,0.25)' : 'rgba(255,106,85,0.25)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.beginPath(); H.forEach((v, i) => i ? g.lineTo(X(i), Y(v)) : g.moveTo(X(i), Y(v))); g.lineTo(X(n - 1), Hh - padB); g.lineTo(X(0), Hh - padB); g.closePath(); g.fillStyle = gr; g.fill();
+  g.beginPath(); H.forEach((v, i) => i ? g.lineTo(X(i), Y(v)) : g.moveTo(X(i), Y(v))); g.strokeStyle = up ? '#3fd39a' : '#ff6a55'; g.lineWidth = 2.5; g.stroke();
+  g.beginPath(); g.arc(X(n - 1), Y(H[n - 1]), 4, 0, 7); g.fillStyle = up ? '#3fd39a' : '#ff6a55'; g.fill();
+  if (basis){ const y = Y(basis); g.setLineDash([5, 4]); g.strokeStyle = '#ffd25a'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, y); g.lineTo(W - padR, y); g.stroke(); g.setLineDash([]); g.fillStyle = '#ffd25a'; g.textAlign = 'left'; g.fillText('what you paid', 6, y - 5); }
 }
 function stxCss(){
   if (document.getElementById('stx-css')) return; const st = document.createElement('style'); st.id = 'stx-css';
   st.textContent = `
-#stx{ position:fixed; inset:0; z-index:19; display:none; background:#070a0f; color:#d8dde3; font-family:'Barlow', sans-serif;
-  grid-template-columns: 300px 1fr 300px; grid-template-rows: auto auto 1fr 210px; grid-template-areas: "top top top" "tape tape tape" "wl chart ord" "wl wire ord"; gap:1px; padding-top:env(safe-area-inset-top); }
+#stx{ position:fixed; inset:0; z-index:19; display:none; background:#080b10; color:#dfe3e8; font-family:'Barlow', sans-serif; font-size:15px;
+  grid-template-columns: 290px 1fr 300px; grid-template-rows: auto 1fr; grid-template-areas: "top top top" "wl main wire"; padding-top:env(safe-area-inset-top); }
 #stx .up{ color:#3fd39a; } #stx .dn{ color:#ff6a55; }
-.sx-top{ grid-area:top; display:flex; align-items:center; gap:22px; padding:10px 14px; background:#0b1017; border-bottom:1px solid #1c2733; flex-wrap:wrap; }
-.sx-brand b{ display:block; font-family:'Barlow Condensed'; letter-spacing:.18em; color:#ffd25a; font-size:20px; } .sx-brand span{ font-size:12px; color:#7d8c9a; }
-.sx-idx{ font-family:ui-monospace, Menlo, Consolas, monospace; display:flex; gap:8px; align-items:baseline; } .sx-idx span{ color:#7d8c9a; font-size:12px; } .sx-idx b{ font-size:18px; }
-.sx-acct{ display:flex; gap:18px; margin-left:auto; font-family:ui-monospace, Menlo, Consolas, monospace; } .sx-acct span{ display:block; font-size:10px; color:#7d8c9a; letter-spacing:.1em; } .sx-acct b{ font-size:15px; }
-.sx-x{ background:#151d27; color:#d8dde3; border:1px solid #2a3a4a; padding:8px 14px; font-family:'Barlow Condensed'; letter-spacing:.1em; cursor:pointer; }
-.sx-tape{ grid-area:tape; overflow:hidden; background:#0a0e14; border-bottom:1px solid #1c2733; height:28px; position:relative; }
-.sx-run{ position:absolute; white-space:nowrap; top:5px; animation:sxRun 45s linear infinite; font-family:ui-monospace, Menlo, Consolas, monospace; font-size:13px; }
-.sx-run span{ margin-right:34px; } .sx-run b{ color:#e8e2d0; } .sx-run i{ font-style:normal; } @keyframes sxRun{ from{ transform:translateX(0); } to{ transform:translateX(-50%); } }
-.sx-h{ font-family:'Barlow Condensed'; letter-spacing:.14em; font-size:12px; color:#7d8c9a; padding:8px 10px; border-bottom:1px solid #1c2733; }
-.sx-wl{ grid-area:wl; background:#0b1017; overflow:auto; } .sx-wl table{ width:100%; border-collapse:collapse; font-family:ui-monospace, Menlo, Consolas, monospace; font-size:13px; }
-.sx-wl th{ text-align:left; font-size:10px; color:#5f6f7e; padding:6px 8px; font-weight:normal; } .sx-wl td{ padding:7px 8px; border-top:1px solid #141c25; vertical-align:middle; }
-.sx-wl td small{ display:block; font-family:'Barlow'; font-size:11px; color:#6f7d8a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:110px; } .sx-wl td canvas{ width:60px; height:18px; }
-.sx-wl tr{ cursor:pointer; } .sx-wl tr:hover td{ background:#111925; } .sx-wl tr.on td{ background:#16202c; } .sx-wl tr.on td:first-child{ box-shadow:inset 3px 0 0 #ffd25a; } .sx-wl em{ font-style:normal; font-size:10px; }
-.sx-chart{ grid-area:chart; background:#05080d; display:flex; flex-direction:column; min-height:0; }
-.sx-ch{ display:flex; align-items:center; gap:18px; padding:10px 12px 4px; flex-wrap:wrap; } .sx-ch b{ font-family:'Barlow Condensed'; font-size:22px; letter-spacing:.06em; color:#e8e2d0; } .sx-ch span{ color:#7d8c9a; margin-left:8px; }
-.sx-last b{ font-family:ui-monospace, Menlo, Consolas, monospace; font-size:22px; } .sx-last i{ font-style:normal; font-family:ui-monospace, Menlo, Consolas, monospace; margin-left:8px; }
-.sx-rng{ margin-left:auto; display:flex; gap:4px; } .sx-rng button{ background:#0f151d; color:#8796a4; border:1px solid #223040; padding:5px 9px; font-family:ui-monospace, Menlo, Consolas, monospace; font-size:11px; cursor:pointer; } .sx-rng button.on{ color:#ffd25a; border-color:#ffd25a; }
-.sx-ohlc{ font-family:ui-monospace, Menlo, Consolas, monospace; font-size:11px; color:#6f8396; padding:0 12px 6px; white-space:pre; overflow:hidden; }
-.sx-chart canvas{ flex:1; width:100%; min-height:0; display:block; }
-.sx-ord{ grid-area:ord; background:#0b1017; overflow:auto; padding-bottom:10px; }
-.sx-pos{ padding:10px; font-family:ui-monospace, Menlo, Consolas, monospace; } .sx-pos > div{ display:flex; justify-content:space-between; padding:3px 0; } .sx-pos span, .sx-prof span{ color:#7d8c9a; font-size:11px; letter-spacing:.06em; } .sx-dim{ color:#6f7d8a; }
-.sx-qty{ display:flex; gap:4px; align-items:center; padding:6px 10px; flex-wrap:wrap; } .sx-qty span{ color:#7d8c9a; font-size:11px; margin-right:4px; }
-.sx-qty input{ width:80px; background:#05080d; color:#e8e2d0; border:1px solid #2a3a4a; padding:6px; font-family:ui-monospace, Menlo, Consolas, monospace; font-size:14px; }
-.sx-qty button{ background:#0f151d; color:#a9b6c2; border:1px solid #223040; padding:6px 8px; font-family:ui-monospace, Menlo, Consolas, monospace; font-size:11px; cursor:pointer; }
-.sx-est{ padding:4px 10px 8px; font-family:ui-monospace, Menlo, Consolas, monospace; font-size:12px; color:#8796a4; }
-.sx-bs{ display:grid; grid-template-columns:1fr 1fr; gap:6px; padding:0 10px; } .sx-bs button{ padding:12px 0; font-family:'Barlow Condensed'; font-size:18px; letter-spacing:.14em; border:0; cursor:pointer; color:#04110b; }
-.sx-bs .buy{ background:#3fd39a; } .sx-bs .sell{ background:#ff6a55; color:#1a0603; }
-.sx-close{ margin:6px 10px 0; width:calc(100% - 20px); background:#151d27; color:#ffd25a; border:1px solid #ffd25a; padding:8px; font-family:'Barlow Condensed'; letter-spacing:.12em; cursor:pointer; }
-.sx-prof{ margin-top:12px; } .sx-prof > div:not(.sx-h){ display:flex; justify-content:space-between; align-items:center; gap:10px; padding:5px 10px; font-size:13px; } .sx-prof b{ text-align:right; font-weight:600; }
-.sx-bar{ flex:0 0 70px; height:6px; background:#1a2430; position:relative; } .sx-bar i{ position:absolute; left:0; top:0; bottom:0; }
-.sx-wire{ grid-area:wire; background:#0b1017; overflow:auto; font-family:ui-monospace, Menlo, Consolas, monospace; font-size:12px; }
-.sx-w{ padding:4px 10px; color:#aab3bb; cursor:pointer; border-bottom:1px solid #111821; } .sx-w span{ color:#56646f; margin-right:8px; } .sx-w.good{ color:#3fd39a; } .sx-w.bad{ color:#ff6a55; } .sx-w.sign{ color:#e8d08a; } .sx-w.warn{ color:#e8a070; }
-.sx-help{ padding:8px 10px; color:#6f7d8a; font-family:'Barlow'; font-size:12px; }
-@media (max-width: 900px){ #stx{ display:flex !important; flex-direction:column; overflow-y:auto; -webkit-overflow-scrolling:touch; }
-  #stx[style*="none"]{ display:none !important; }
-  #stx > div{ flex:0 0 auto; } .sx-chart{ height:46vh; min-height:280px; } .sx-wl, .sx-ord, .sx-wire{ overflow:visible; }
-  .sx-acct{ margin-left:0; gap:12px; } .sx-top{ gap:10px 16px; } .sx-wl td small{ max-width:160px; } .sx-wire{ padding-bottom:20px; } }
+.sx-top{ grid-area:top; display:flex; align-items:center; gap:24px; padding:12px 16px; background:#0c1118; border-bottom:1px solid #1d2834; flex-wrap:wrap; }
+.sx-brand b{ display:block; font-family:'Barlow Condensed'; letter-spacing:.16em; color:#ffd25a; font-size:22px; } .sx-brand span{ font-size:13px; color:#8a97a4; }
+.sx-acct{ display:flex; gap:22px; margin-left:auto; } .sx-acct span{ display:block; font-size:12px; color:#8a97a4; } .sx-acct b{ font-size:18px; }
+.sx-x{ background:#151d27; color:#dfe3e8; border:1px solid #2a3a4a; padding:9px 16px; font-family:'Barlow Condensed'; font-size:16px; letter-spacing:.08em; cursor:pointer; }
+.sx-h{ font-family:'Barlow Condensed'; letter-spacing:.12em; font-size:14px; color:#8a97a4; text-transform:uppercase; padding:10px 14px; border-bottom:1px solid #1d2834; }
+.sx-wl{ grid-area:wl; background:#0c1118; overflow:auto; border-right:1px solid #1d2834; }
+.sx-co{ display:flex; justify-content:space-between; gap:8px; padding:11px 14px; border-bottom:1px solid #141c26; cursor:pointer; } .sx-co:hover{ background:#111925; } .sx-co.on{ background:#17212d; box-shadow:inset 3px 0 0 #ffd25a; }
+.sx-co b{ display:block; font-weight:600; } .sx-co small{ color:#7d8a96; font-size:12px; } .sx-pr{ text-align:right; white-space:nowrap; } .sx-pr i{ display:block; font-style:normal; font-size:13px; }
+.sx-main{ grid-area:main; display:flex; flex-direction:column; min-height:0; overflow:auto; padding:14px 18px; gap:10px; }
+.sx-ch{ display:flex; justify-content:space-between; align-items:flex-end; gap:14px; flex-wrap:wrap; } .sx-ch b{ display:block; font-family:'Barlow Condensed'; font-size:28px; letter-spacing:.04em; } .sx-ch span{ color:#8a97a4; font-size:13px; }
+.sx-last{ text-align:right; } .sx-last b{ font-size:28px; } .sx-last i{ font-style:normal; font-size:15px; }
+.sx-cap{ color:#7d8a96; font-size:12px; }
+.sx-main canvas{ width:100%; height:38vh; min-height:200px; display:block; background:#05080c; border:1px solid #18222d; }
+.sx-facts{ display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; } .sx-facts div{ background:#0c1118; border:1px solid #18222d; padding:9px 12px; } .sx-facts span{ display:block; font-size:12px; color:#8a97a4; } .sx-facts b{ font-size:15px; }
+.sx-you{ background:#10161f; border-left:3px solid #ffd25a; padding:10px 14px; }
+.sx-bs{ display:flex; gap:8px; flex-wrap:wrap; } .sx-bs button{ flex:1 1 130px; padding:12px 10px; font-family:'Barlow Condensed'; font-size:19px; letter-spacing:.06em; border:0; cursor:pointer; }
+.sx-bs button small{ display:block; font-family:'Barlow'; font-size:12px; letter-spacing:0; opacity:.8; }
+.sx-bs .buy{ background:#3fd39a; color:#04110b; } .sx-bs .sell{ background:#ff6a55; color:#1a0603; } .sx-bs .bet{ background:#151d27; color:#e8a070; border:1px solid #e8a070; }
+.sx-help{ color:#7d8a96; font-size:13px; padding:4px 2px; }
+.sx-wire{ grid-area:wire; background:#0c1118; overflow:auto; border-left:1px solid #1d2834; }
+.sx-w{ padding:10px 14px; border-bottom:1px solid #141c26; cursor:pointer; color:#c3cad1; font-size:14px; } .sx-w span{ display:block; font-size:11px; color:#66737f; } .sx-w.good{ color:#3fd39a; } .sx-w.bad{ color:#ff6a55; } .sx-w.sign{ color:#e8d08a; } .sx-w.warn{ color:#e8a070; }
+.sx-wire .sx-help{ padding:10px 14px; }
+@media (max-width: 900px){ #stx{ display:flex !important; flex-direction:column; overflow-y:auto; -webkit-overflow-scrolling:touch; } #stx[style*="none"]{ display:none !important; }
+  #stx > div{ flex:0 0 auto; } .sx-wl, .sx-main, .sx-wire{ overflow:visible; border:0; } .sx-acct{ margin-left:0; gap:14px; } .sx-facts{ grid-template-columns:1fr; } .sx-main canvas{ height:34vh; } }
 `;
   document.head.appendChild(st);
 }
