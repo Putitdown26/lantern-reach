@@ -18290,10 +18290,11 @@ function stxDay(){
   for (const p of x.pend) if (!p.done && p.at <= G.day){ p.done = 1; const c = stxCo(p.k); if (!c || !p.real) continue; stxShock(c, p.d, p.what, !p.up); }
   x.pend = x.pend.filter(p => !p.done || G.day - p.at < 5);
   for (const c of x.co.slice()){
-    const d = stxDef(c), fair = c.p0 * Math.pow(stxDemand(c), 1.2) * (0.4 + 0.6 * c.assets / 100);
+    const open = c.p, d = stxDef(c), fair = c.p0 * Math.pow(stxDemand(c), 1.2) * (0.4 + 0.6 * c.assets / 100);
     c.p = Math.max(0.5, c.p * (1 + d.vol * stxRand()) + (fair - c.p) * 0.08);
     c.assets += (100 - c.assets) * 0.02;   // companies slowly rebuild
-    c.hist.push(Math.round(c.p * 100) / 100); if (c.hist.length > 30) c.hist.shift();
+    c.hist.push(Math.round(c.p * 100) / 100); if (c.hist.length > 90) c.hist.shift();
+    stxCandle(c, open, c.p);
   }
   // the Exchange's own events: a Lantern going quiet hurts the liners; trouble in the lanes sells guns
   if (Math.random() < 0.04){ const c = stxCo('cov') || x.co.find(o => o.base === 'cov'); if (c) stxShock(c, -rint(5, 10), 'Lantern gaps delay the liners', true); }
@@ -18334,6 +18335,7 @@ function stxTrade(c, q, forced){
   if (h) { x.hold[c.k] = h; x.basis[c.k] = b; } else { delete x.hold[c.k]; delete x.basis[c.k]; }
   addCredits(Math.round(cash), (q > 0 ? 'Bought ' : 'Sold ') + Math.abs(q) + ' ' + c.tk);
   c.p = Math.max(0.5, c.p * (1 + Math.sign(q) * Math.min(0.03, Math.abs(q) / 4000)));   // a big order moves the price a little
+  c.tv = (c.tv || 0) + Math.abs(q);
   if (!forced) sfx('cash');
 }
 // you, in the lanes: destroying a company's ships costs it assets
@@ -18347,37 +18349,7 @@ function stxKill(e){
   const c = pool[rint(0, pool.length - 1)]; stxShock(c, -rint(2, 5), 'a ship lost near ' + hubName(S.sys), false);
 }
 
-// ---------- the screen ----------
-function openExchangeStx(sel){
-  if (!G) return; stxDay(); const x = stx();
-  openPanel('Drift Exchange', body => {
-    const lv = stxLongValue(), sv = stxShortValue();
-    let pl = 0; for (const c of x.co){ const h = x.hold[c.k] || 0; if (h) pl += h * (c.p - (x.basis[c.k] || c.p)); }
-    body.appendChild(h('div', {class: 'sub'}, 'Shares in the companies that move the Reach\'s goods. Prices move a day at a time with demand, what they own, news, and you. Dividends every ten days. Fee ' + (stxFee() * 100) + '%' + (G.loc === 'meridian' ? ' (Meridian rate)' : ' (0.5% at Meridian)') + '.'));
-    body.appendChild(h('div', {class: 'item'}, h('div', {}, 'Credits ', h('b', {}, fmt(G.credits)), ' · shares held ', h('b', {}, fmt(Math.round(lv))), sv ? [' · short ', h('b', {}, fmt(Math.round(sv)))] : null, ' · profit ', h('b', {style: 'color:' + (pl >= 0 ? '#7fe0d0' : '#ff8a6a')}, (pl >= 0 ? '+' : '') + fmt(Math.round(pl))))));
-    // the ticker: signs before things happen
-    const tk = h('div', {class: 'stx-tick'}); for (const t of x.tick.slice(0, 8)) tk.appendChild(h('div', {class: 'stx-t ' + t.m}, h('span', {}, 'Day ' + t.d), ' ' + t.t));
-    if (!x.tick.length) tk.appendChild(h('div', {class: 'stx-t'}, 'Quiet on the wire. Signs of growth and trouble show here before they land.'));
-    body.appendChild(h('h3', {}, 'Ticker')); body.appendChild(tk);
-    body.appendChild(h('h3', {}, 'Companies'));
-    for (const c of x.co){
-      const d = stxDef(c), hd = x.hold[c.k] || 0, prev = c.hist.length > 1 ? c.hist[c.hist.length - 2] : c.p, ch = (c.p - prev) / prev * 100;
-      const cv = h('canvas', {width: 220, height: 44, style: 'width:110px;height:22px;vertical-align:middle;margin-left:8px;'});
-      const box = h('div', {class: 'item' + (sel === c.k ? ' on' : '')},
-        h('div', {class: 'row between'}, h('div', {}, h('b', {}, c.n), ' ', h('span', {class: 'sub'}, c.tk + ' · ' + d.what)), h('div', {}, h('b', {}, c.p.toFixed(2) + ' cr'), ' ', h('span', {style: 'color:' + (ch >= 0 ? '#7fe0d0' : '#ff8a6a')}, (ch >= 0 ? '▲' : '▼') + Math.abs(ch).toFixed(1) + '%'), cv)),
-        h('div', {class: 'sub'}, 'Assets ' + Math.round(c.assets) + ' · demand ' + Math.round(stxDemand(c) * 100) + '%' + (hd ? ' · you ' + (hd > 0 ? 'hold ' + hd : 'are short ' + (-hd)) + ' (at ' + (x.basis[c.k] || c.p).toFixed(2) + ')' : '')));
-      const row = h('div', {class: 'btnrow'}); const go = q => () => { stxTrade(c, q); openExchangeStx(c.k); };
-      for (const q of [10, 100]) row.appendChild(h('button', {class: 'sm', onclick: go(q)}, (hd < 0 ? 'Cover ' : 'Buy ') + q));
-      row.appendChild(h('button', {class: 'sm', onclick: go(-10)}, (hd > 0 ? 'Sell ' : 'Short ') + 10));
-      row.appendChild(h('button', {class: 'sm', onclick: go(-100)}, (hd > 0 ? 'Sell ' : 'Short ') + 100));
-      if (hd) row.appendChild(h('button', {class: 'sm b', onclick: go(-hd)}, hd > 0 ? 'Sell all' : 'Cover all'));
-      box.appendChild(row); body.appendChild(box);
-      requestAnimationFrame(() => { const g = cv.getContext('2d'), H = c.hist, lo = Math.min(...H), hi = Math.max(...H), sp = hi - lo || 1; g.strokeStyle = H[H.length - 1] >= H[0] ? '#7fe0d0' : '#ff8a6a'; g.lineWidth = 2.5; g.beginPath();
-        H.forEach((v, i) => { const px = i / Math.max(1, H.length - 1) * 216 + 2, py = 40 - (v - lo) / sp * 36; i ? g.lineTo(px, py) : g.moveTo(px, py); }); g.stroke(); });
-    }
-    body.appendChild(h('div', {class: 'note'}, 'Short selling: you borrow shares and sell them, then buy them back later. If the price falls you keep the difference; if it rises you pay it, plus dividends and a small daily fee. Lose more than you have and the Exchange closes your shorts.'));
-  });
-}
+// ---------- the screen: see the trading terminal below ----------
 
 // hooks: your kills in the lanes, and the Exchange's own records to crack at Meridian (insider trading)
 if (typeof kill === 'function'){ const _stxK = kill; kill = function(e, byPlayer){ _stxK(e, byPlayer); if (byPlayer) try { stxKill(e); } catch (er){} }; }
@@ -18391,6 +18363,168 @@ if (typeof econServers === 'function'){ const _stxS = econServers; econServers =
       for (const l of lines) logAdd('trade', 'Exchange tip · ' + l, l);
       return lines.concat(['Saved to your log (Commerce). Insider trading: your heat is up.']); }});
   return out; }; }
+
+// ---------- candles ----------
+function stxCandle(c, o, cl){
+  const x = stx(); c.ohlc = c.ohlc || stxBackfill(c);
+  const sw = Math.abs(cl - o) + c.p * stxDef(c).vol * 0.6 * Math.random(), hi = Math.max(o, cl) + sw * Math.random(), lo = Math.max(0.3, Math.min(o, cl) - sw * Math.random());
+  const vol = Math.round((800 + Math.abs(cl - o) / o * 90000) * (0.6 + Math.random() * 0.8) + (c.tv || 0)); c.tv = 0;
+  c.ohlc.push([o, hi, lo, cl, vol, G.day]); if (c.ohlc.length > 90) c.ohlc.shift();
+}
+// saves from before candles: make candles from the closing prices
+function stxBackfill(c){ const H = c.hist, out = []; for (let i = 0; i < H.length; i++){ const o = i ? H[i - 1] : H[i] * (1 + (Math.random() - 0.5) * 0.02), cl = H[i], sw = Math.abs(cl - o) + cl * 0.01;
+  out.push([o, Math.max(o, cl) + sw * Math.random(), Math.min(o, cl) - sw * Math.random(), cl, Math.round(800 + Math.random() * 2000), G.day - H.length + 1 + i]); } return out; }
+function stxIndex(){ const x = stx(); let s = 0; for (const c of x.co) s += c.p / c.p0; return s / x.co.length * 1000; }   // the DRIFT 7: 1000 = every company at its starting price
+
+// ---------- the trading terminal: its own screen ----------
+const STXV = {sel: null, range: 30, qty: 10, kind: 'candle'};
+function openExchangeStx(sel){
+  if (!G) return; stxDay(); const x = stx();
+  for (const c of x.co) if (!c.ohlc) c.ohlc = stxBackfill(c);
+  if (sel) STXV.sel = sel; if (!STXV.sel || !stxCo(STXV.sel)) STXV.sel = x.co[0].k;
+  let el = document.getElementById('stx'); if (!el){ el = document.createElement('div'); el.id = 'stx'; document.body.appendChild(el); stxCss(); }
+  el.style.display = 'grid'; stxRender();
+  if (!STXV.keys){ STXV.keys = 1; window.addEventListener('keydown', e => { const s2 = document.getElementById('stx'); if (e.key === 'Escape' && s2 && s2.style.display !== 'none'){ closeExchangeStx(); e.stopPropagation(); } }, true); }
+  sfx('click');
+}
+function closeExchangeStx(){ const el = document.getElementById('stx'); if (el) el.style.display = 'none'; if (typeof netRender === 'function' && NET.on) netRender(); }
+function stxRender(){
+  const el = document.getElementById('stx'); if (!el || el.style.display === 'none') return;
+  const x = stx(), c = stxCo(STXV.sel) || x.co[0], d = stxDef(c), hd = x.hold[c.k] || 0, bs = x.basis[c.k] || c.p;
+  const lv = stxLongValue(), sv = stxShortValue(); let pl = 0; for (const o of x.co){ const q = x.hold[o.k] || 0; if (q) pl += q * (o.p - (x.basis[o.k] || o.p)); }
+  const idx = stxIndex(), chg = (o) => { const H = o.hist, a = H.length > 1 ? H[H.length - 2] : o.p; return (o.p - a) / a * 100; };
+  const pct = v => (v >= 0 ? '+' : '') + v.toFixed(2) + '%', col = v => v >= 0 ? 'up' : 'dn', f2 = v => v.toFixed(2);
+  el.innerHTML = '';
+  // header: name, index, your money
+  const ix0 = (() => { let s = 0; for (const o of x.co){ const H = o.hist; s += (H.length > 1 ? H[H.length - 2] : o.p) / o.p0; } return s / x.co.length * 1000; })();
+  el.appendChild(h('div', {class: 'sx-top'},
+    h('div', {class: 'sx-brand'}, h('b', {}, 'DRIFT EXCHANGE'), h('span', {}, 'Day ' + G.day + ' · ' + (G.loc === 'meridian' ? 'Meridian floor · fee 0.5%' : hubName(G.loc) + ' terminal · fee 1%'))),
+    h('div', {class: 'sx-idx'}, h('span', {}, 'DRIFT 7'), h('b', {}, idx.toFixed(1)), h('i', {class: col(idx - ix0)}, pct((idx - ix0) / ix0 * 100))),
+    h('div', {class: 'sx-acct'}, h('div', {}, h('span', {}, 'CASH'), h('b', {}, fmt(G.credits))), h('div', {}, h('span', {}, 'HELD'), h('b', {}, fmt(Math.round(lv)))),
+      sv ? h('div', {}, h('span', {}, 'SHORT'), h('b', {}, fmt(Math.round(sv)))) : null, h('div', {}, h('span', {}, 'P/L'), h('b', {class: col(pl)}, (pl >= 0 ? '+' : '') + fmt(Math.round(pl))))),
+    h('button', {class: 'sx-x', onclick: closeExchangeStx}, '✕ CLOSE')));
+  // tape
+  const tape = h('div', {class: 'sx-tape'}), run = h('div', {class: 'sx-run'});
+  for (let k = 0; k < 2; k++) for (const o of x.co){ const v = chg(o); run.appendChild(h('span', {}, h('b', {}, o.tk), ' ' + f2(o.p) + ' ', h('i', {class: col(v)}, (v >= 0 ? '▲' : '▼') + Math.abs(v).toFixed(2) + '%'))); }
+  tape.appendChild(run); el.appendChild(tape);
+  // watchlist
+  const wl = h('div', {class: 'sx-wl'}, h('div', {class: 'sx-h'}, 'MARKETS'));
+  const tb = h('table', {}, h('tr', {}, h('th', {}, 'SYM'), h('th', {}, 'LAST'), h('th', {}, 'CHG'), h('th', {}, '30D')));
+  for (const o of x.co){ const v = chg(o), q = x.hold[o.k] || 0, sp = h('canvas', {width: 120, height: 36});
+    const tr = h('tr', {class: o.k === c.k ? 'on' : '', onclick: () => { STXV.sel = o.k; sfx('click'); stxRender(); }},
+      h('td', {}, h('b', {}, o.tk), q ? h('em', {class: q > 0 ? 'up' : 'dn'}, q > 0 ? ' ●' : ' ◌') : null, h('small', {}, o.n)), h('td', {}, f2(o.p)), h('td', {class: col(v)}, pct(v)), h('td', {}, sp));
+    tb.appendChild(tr); requestAnimationFrame(() => stxSpark(sp, o.hist.slice(-30))); }
+  wl.appendChild(tb); el.appendChild(wl);
+  // chart
+  const ch = h('div', {class: 'sx-chart'}), cv = h('canvas', {});
+  const H = c.ohlc.slice(-STXV.range).map(r => r.slice()); { const L = H[H.length - 1]; L[3] = c.p; L[1] = Math.max(L[1], c.p); L[2] = Math.min(L[2], c.p); }   // today's candle moves with the live price
+  const v1 = chg(c), hi = Math.max(...H.map(r => r[1])), lo = Math.min(...H.map(r => r[2]));
+  ch.appendChild(h('div', {class: 'sx-ch'}, h('div', {}, h('b', {}, c.tk), h('span', {}, c.n)), h('div', {class: 'sx-last'}, h('b', {}, f2(c.p)), h('i', {class: col(v1)}, (v1 >= 0 ? '▲ ' : '▼ ') + pct(v1))),
+    h('div', {class: 'sx-rng'}, ...[[10, '10D'], [30, '30D'], [90, '90D']].map(([n, l]) => h('button', {class: STXV.range === n ? 'on' : '', onclick: () => { STXV.range = n; stxRender(); }}, l)),
+      h('button', {class: STXV.kind === 'candle' ? 'on' : '', onclick: () => { STXV.kind = STXV.kind === 'candle' ? 'line' : 'candle'; stxRender(); }}, STXV.kind === 'candle' ? 'CANDLES' : 'LINE'))));
+  ch.appendChild(h('div', {class: 'sx-ohlc'}, 'O ' + f2(H[H.length - 1][0]) + '  H ' + f2(H[H.length - 1][1]) + '  L ' + f2(H[H.length - 1][2]) + '  C ' + f2(H[H.length - 1][3]) + '   range ' + f2(lo) + ' – ' + f2(hi) + '   vol ' + fmt(H[H.length - 1][4])));
+  ch.appendChild(cv); el.appendChild(ch); requestAnimationFrame(() => stxChart(cv, H, hd ? bs : null));
+  // order ticket
+  const fee = stxFee(), q = Math.max(1, STXV.qty | 0), est = q * c.p, maxBuy = Math.max(0, Math.floor(G.credits / (c.p * (1 + fee))));
+  const qi = h('input', {type: 'number', min: 1, value: q, oninput: e => { STXV.qty = Math.max(1, parseInt(e.target.value) || 1); const es = document.getElementById('sx-est'); if (es) es.textContent = fmt(Math.round(STXV.qty * c.p)) + ' cr + ' + fmt(Math.round(STXV.qty * c.p * fee)) + ' fee'; }});
+  const act = (n) => () => { stxTrade(c, n); stxRender(); };
+  const ord = h('div', {class: 'sx-ord'}, h('div', {class: 'sx-h'}, 'ORDER · ' + c.tk),
+    h('div', {class: 'sx-pos'}, hd ? [h('div', {}, h('span', {}, hd > 0 ? 'HOLDING' : 'SHORT'), h('b', {}, Math.abs(hd) + ' @ ' + f2(bs))), h('div', {}, h('span', {}, 'VALUE'), h('b', {}, fmt(Math.round(Math.abs(hd) * c.p)))),
+      h('div', {}, h('span', {}, 'P/L'), h('b', {class: col(hd * (c.p - bs))}, (hd * (c.p - bs) >= 0 ? '+' : '') + fmt(Math.round(hd * (c.p - bs))) + ' (' + pct((c.p - bs) / bs * 100 * Math.sign(hd)) + ')'))]
+      : h('div', {class: 'sx-dim'}, 'No position.')),
+    h('div', {class: 'sx-qty'}, h('span', {}, 'QTY'), qi, ...[10, 100, 1000].map(n => h('button', {onclick: () => { STXV.qty = n; stxRender(); }}, n)), h('button', {onclick: () => { STXV.qty = Math.max(1, maxBuy); stxRender(); }}, 'MAX')),
+    h('div', {class: 'sx-est', id: 'sx-est'}, fmt(Math.round(est)) + ' cr + ' + fmt(Math.round(est * fee)) + ' fee'),
+    h('div', {class: 'sx-bs'}, h('button', {class: 'buy', onclick: act(q)}, hd < 0 ? 'COVER' : 'BUY'), h('button', {class: 'sell', onclick: act(-q)}, hd > 0 ? 'SELL' : 'SHORT')),
+    hd ? h('button', {class: 'sx-close', onclick: act(-hd)}, hd > 0 ? 'SELL ALL ' + hd : 'COVER ALL ' + (-hd)) : null,
+    h('div', {class: 'sx-prof'}, h('div', {class: 'sx-h'}, 'COMPANY'),
+      h('div', {}, h('span', {}, 'Deals in'), h('b', {}, d.what)), h('div', {}, h('span', {}, 'Based at'), h('b', {}, d.home.map(hubName).join(', '))),
+      h('div', {}, h('span', {}, 'Assets'), h('b', {}, Math.round(c.assets)), h('em', {class: 'sx-bar'}, h('i', {style: 'width:' + Math.min(100, c.assets / 1.8) + '%;background:' + (c.assets < 40 ? '#ff7a5a' : '#7fe0d0')}))),
+      h('div', {}, h('span', {}, 'Demand'), h('b', {}, Math.round(stxDemand(c) * 100) + '%')), h('div', {}, h('span', {}, 'Dividend'), h('b', {}, (d.div * 100).toFixed(1) + '% / 10 days')),
+      h('div', {}, h('span', {}, 'Listed'), h('b', {}, c.born ? 'day ' + c.born : 'founding'))));
+  el.appendChild(ord);
+  // the wire
+  const wire = h('div', {class: 'sx-wire'}, h('div', {class: 'sx-h'}, 'NEWS WIRE · signs before things land; some are rumours'));
+  for (const t of x.tick.slice(0, 14)) wire.appendChild(h('div', {class: 'sx-w ' + t.m, onclick: () => { if (t.k && stxCo(t.k)){ STXV.sel = t.k; stxRender(); } }}, h('span', {}, 'D' + t.d), t.t));
+  if (!x.tick.length) wire.appendChild(h('div', {class: 'sx-w'}, 'Quiet on the wire.'));
+  wire.appendChild(h('div', {class: 'sx-help'}, 'Short: sell shares you have borrowed and buy them back later. A fall is your profit; a rise is your loss, plus dividends and a small daily fee. Lose more than you have and the Exchange closes your shorts.'));
+  el.appendChild(wire);
+}
+function stxSpark(cv, H){ const g = cv.getContext('2d'), W = cv.width, Hh = cv.height; if (H.length < 2) return; const lo = Math.min(...H), hi = Math.max(...H), sp = hi - lo || 1;
+  g.strokeStyle = H[H.length - 1] >= H[0] ? '#3fd39a' : '#ff6a55'; g.lineWidth = 2; g.beginPath(); H.forEach((v, i) => { const px = i / (H.length - 1) * (W - 4) + 2, py = Hh - 3 - (v - lo) / sp * (Hh - 6); i ? g.lineTo(px, py) : g.moveTo(px, py); }); g.stroke(); }
+function stxChart(cv, H, basis){
+  const r = cv.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1), W = Math.max(200, r.width), Hh = Math.max(160, r.height);
+  cv.width = W * dpr; cv.height = Hh * dpr; const g = cv.getContext('2d'); g.scale(dpr, dpr);
+  const padR = 58, padB = 22, volH = Math.round((Hh - padB) * 0.2), plotH = Hh - padB - volH - 8, n = H.length;
+  let hi = Math.max(...H.map(q => q[1])), lo = Math.min(...H.map(q => q[2])); if (basis){ hi = Math.max(hi, basis); lo = Math.min(lo, basis); } const pad = (hi - lo) * 0.08 || hi * 0.05; hi += pad; lo -= pad;
+  const X = i => (i + 0.5) / n * (W - padR), Y = v => 6 + (hi - v) / (hi - lo) * (plotH - 6), vmax = Math.max(...H.map(q => q[4])) || 1;
+  g.fillStyle = '#05080d'; g.fillRect(0, 0, W, Hh);
+  // grid and price axis
+  g.font = '11px ui-monospace, Menlo, Consolas, monospace'; g.textAlign = 'left';
+  for (let k = 0; k <= 5; k++){ const v = lo + (hi - lo) * k / 5, y = Y(v); g.strokeStyle = 'rgba(120,150,180,0.10)'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, y); g.lineTo(W - padR, y); g.stroke(); g.fillStyle = '#6f8396'; g.fillText(v.toFixed(2), W - padR + 6, y + 4); }
+  const step = Math.max(1, Math.round(n / 6)); g.textAlign = 'center';
+  for (let i = 0; i < n; i += step){ const x0 = X(i); g.strokeStyle = 'rgba(120,150,180,0.07)'; g.beginPath(); g.moveTo(x0, 0); g.lineTo(x0, Hh - padB); g.stroke(); g.fillStyle = '#6f8396'; g.fillText('D' + H[i][5], x0, Hh - 6); }
+  // volume
+  for (let i = 0; i < n; i++){ const q = H[i], up = q[3] >= q[0], bh = q[4] / vmax * volH, bw = Math.max(1, (W - padR) / n * 0.6); g.fillStyle = up ? 'rgba(63,211,154,0.35)' : 'rgba(255,106,85,0.35)'; g.fillRect(X(i) - bw / 2, Hh - padB - bh, bw, bh); }
+  if (STXV.kind === 'line'){ // line with area
+    const gr = g.createLinearGradient(0, 0, 0, plotH); const up = H[n - 1][3] >= H[0][3]; gr.addColorStop(0, up ? 'rgba(63,211,154,0.28)' : 'rgba(255,106,85,0.28)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.beginPath(); H.forEach((q, i) => i ? g.lineTo(X(i), Y(q[3])) : g.moveTo(X(i), Y(q[3]))); g.lineTo(X(n - 1), plotH); g.lineTo(X(0), plotH); g.closePath(); g.fillStyle = gr; g.fill();
+    g.beginPath(); H.forEach((q, i) => i ? g.lineTo(X(i), Y(q[3])) : g.moveTo(X(i), Y(q[3]))); g.strokeStyle = up ? '#3fd39a' : '#ff6a55'; g.lineWidth = 2; g.stroke();
+  } else { // candles
+    const bw = Math.max(2, (W - padR) / n * 0.62);
+    for (let i = 0; i < n; i++){ const [o, hh, ll, cl] = H[i], up = cl >= o, x0 = X(i); g.strokeStyle = g.fillStyle = up ? '#3fd39a' : '#ff6a55';
+      g.lineWidth = 1; g.beginPath(); g.moveTo(x0, Y(hh)); g.lineTo(x0, Y(ll)); g.stroke(); const y1 = Y(Math.max(o, cl)), y2 = Y(Math.min(o, cl)); g.fillRect(x0 - bw / 2, y1, bw, Math.max(1, y2 - y1)); }
+  }
+  // your average price
+  if (basis){ const y = Y(basis); g.setLineDash([5, 4]); g.strokeStyle = '#ffd25a'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, y); g.lineTo(W - padR, y); g.stroke(); g.setLineDash([]); g.fillStyle = '#ffd25a'; g.textAlign = 'left'; g.fillText('YOU ' + basis.toFixed(2), 6, y - 4); }
+  // last price tag
+  const last = H[n - 1][3], yl = Y(last); g.fillStyle = last >= H[n - 1][0] ? '#3fd39a' : '#ff6a55'; g.fillRect(W - padR + 1, yl - 9, padR - 2, 18); g.fillStyle = '#05080d'; g.textAlign = 'left'; g.fillText(last.toFixed(2), W - padR + 6, yl + 4);
+}
+function stxCss(){
+  if (document.getElementById('stx-css')) return; const st = document.createElement('style'); st.id = 'stx-css';
+  st.textContent = `
+#stx{ position:fixed; inset:0; z-index:19; display:none; background:#070a0f; color:#d8dde3; font-family:'Barlow', sans-serif;
+  grid-template-columns: 300px 1fr 300px; grid-template-rows: auto auto 1fr 210px; grid-template-areas: "top top top" "tape tape tape" "wl chart ord" "wl wire ord"; gap:1px; padding-top:env(safe-area-inset-top); }
+#stx .up{ color:#3fd39a; } #stx .dn{ color:#ff6a55; }
+.sx-top{ grid-area:top; display:flex; align-items:center; gap:22px; padding:10px 14px; background:#0b1017; border-bottom:1px solid #1c2733; flex-wrap:wrap; }
+.sx-brand b{ display:block; font-family:'Barlow Condensed'; letter-spacing:.18em; color:#ffd25a; font-size:20px; } .sx-brand span{ font-size:12px; color:#7d8c9a; }
+.sx-idx{ font-family:ui-monospace, Menlo, Consolas, monospace; display:flex; gap:8px; align-items:baseline; } .sx-idx span{ color:#7d8c9a; font-size:12px; } .sx-idx b{ font-size:18px; }
+.sx-acct{ display:flex; gap:18px; margin-left:auto; font-family:ui-monospace, Menlo, Consolas, monospace; } .sx-acct span{ display:block; font-size:10px; color:#7d8c9a; letter-spacing:.1em; } .sx-acct b{ font-size:15px; }
+.sx-x{ background:#151d27; color:#d8dde3; border:1px solid #2a3a4a; padding:8px 14px; font-family:'Barlow Condensed'; letter-spacing:.1em; cursor:pointer; }
+.sx-tape{ grid-area:tape; overflow:hidden; background:#0a0e14; border-bottom:1px solid #1c2733; height:28px; position:relative; }
+.sx-run{ position:absolute; white-space:nowrap; top:5px; animation:sxRun 45s linear infinite; font-family:ui-monospace, Menlo, Consolas, monospace; font-size:13px; }
+.sx-run span{ margin-right:34px; } .sx-run b{ color:#e8e2d0; } .sx-run i{ font-style:normal; } @keyframes sxRun{ from{ transform:translateX(0); } to{ transform:translateX(-50%); } }
+.sx-h{ font-family:'Barlow Condensed'; letter-spacing:.14em; font-size:12px; color:#7d8c9a; padding:8px 10px; border-bottom:1px solid #1c2733; }
+.sx-wl{ grid-area:wl; background:#0b1017; overflow:auto; } .sx-wl table{ width:100%; border-collapse:collapse; font-family:ui-monospace, Menlo, Consolas, monospace; font-size:13px; }
+.sx-wl th{ text-align:left; font-size:10px; color:#5f6f7e; padding:6px 8px; font-weight:normal; } .sx-wl td{ padding:7px 8px; border-top:1px solid #141c25; vertical-align:middle; }
+.sx-wl td small{ display:block; font-family:'Barlow'; font-size:11px; color:#6f7d8a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:110px; } .sx-wl td canvas{ width:60px; height:18px; }
+.sx-wl tr{ cursor:pointer; } .sx-wl tr:hover td{ background:#111925; } .sx-wl tr.on td{ background:#16202c; } .sx-wl tr.on td:first-child{ box-shadow:inset 3px 0 0 #ffd25a; } .sx-wl em{ font-style:normal; font-size:10px; }
+.sx-chart{ grid-area:chart; background:#05080d; display:flex; flex-direction:column; min-height:0; }
+.sx-ch{ display:flex; align-items:center; gap:18px; padding:10px 12px 4px; flex-wrap:wrap; } .sx-ch b{ font-family:'Barlow Condensed'; font-size:22px; letter-spacing:.06em; color:#e8e2d0; } .sx-ch span{ color:#7d8c9a; margin-left:8px; }
+.sx-last b{ font-family:ui-monospace, Menlo, Consolas, monospace; font-size:22px; } .sx-last i{ font-style:normal; font-family:ui-monospace, Menlo, Consolas, monospace; margin-left:8px; }
+.sx-rng{ margin-left:auto; display:flex; gap:4px; } .sx-rng button{ background:#0f151d; color:#8796a4; border:1px solid #223040; padding:5px 9px; font-family:ui-monospace, Menlo, Consolas, monospace; font-size:11px; cursor:pointer; } .sx-rng button.on{ color:#ffd25a; border-color:#ffd25a; }
+.sx-ohlc{ font-family:ui-monospace, Menlo, Consolas, monospace; font-size:11px; color:#6f8396; padding:0 12px 6px; white-space:pre; overflow:hidden; }
+.sx-chart canvas{ flex:1; width:100%; min-height:0; display:block; }
+.sx-ord{ grid-area:ord; background:#0b1017; overflow:auto; padding-bottom:10px; }
+.sx-pos{ padding:10px; font-family:ui-monospace, Menlo, Consolas, monospace; } .sx-pos > div{ display:flex; justify-content:space-between; padding:3px 0; } .sx-pos span, .sx-prof span{ color:#7d8c9a; font-size:11px; letter-spacing:.06em; } .sx-dim{ color:#6f7d8a; }
+.sx-qty{ display:flex; gap:4px; align-items:center; padding:6px 10px; flex-wrap:wrap; } .sx-qty span{ color:#7d8c9a; font-size:11px; margin-right:4px; }
+.sx-qty input{ width:80px; background:#05080d; color:#e8e2d0; border:1px solid #2a3a4a; padding:6px; font-family:ui-monospace, Menlo, Consolas, monospace; font-size:14px; }
+.sx-qty button{ background:#0f151d; color:#a9b6c2; border:1px solid #223040; padding:6px 8px; font-family:ui-monospace, Menlo, Consolas, monospace; font-size:11px; cursor:pointer; }
+.sx-est{ padding:4px 10px 8px; font-family:ui-monospace, Menlo, Consolas, monospace; font-size:12px; color:#8796a4; }
+.sx-bs{ display:grid; grid-template-columns:1fr 1fr; gap:6px; padding:0 10px; } .sx-bs button{ padding:12px 0; font-family:'Barlow Condensed'; font-size:18px; letter-spacing:.14em; border:0; cursor:pointer; color:#04110b; }
+.sx-bs .buy{ background:#3fd39a; } .sx-bs .sell{ background:#ff6a55; color:#1a0603; }
+.sx-close{ margin:6px 10px 0; width:calc(100% - 20px); background:#151d27; color:#ffd25a; border:1px solid #ffd25a; padding:8px; font-family:'Barlow Condensed'; letter-spacing:.12em; cursor:pointer; }
+.sx-prof{ margin-top:12px; } .sx-prof > div:not(.sx-h){ display:flex; justify-content:space-between; align-items:center; gap:10px; padding:5px 10px; font-size:13px; } .sx-prof b{ text-align:right; font-weight:600; }
+.sx-bar{ flex:0 0 70px; height:6px; background:#1a2430; position:relative; } .sx-bar i{ position:absolute; left:0; top:0; bottom:0; }
+.sx-wire{ grid-area:wire; background:#0b1017; overflow:auto; font-family:ui-monospace, Menlo, Consolas, monospace; font-size:12px; }
+.sx-w{ padding:4px 10px; color:#aab3bb; cursor:pointer; border-bottom:1px solid #111821; } .sx-w span{ color:#56646f; margin-right:8px; } .sx-w.good{ color:#3fd39a; } .sx-w.bad{ color:#ff6a55; } .sx-w.sign{ color:#e8d08a; } .sx-w.warn{ color:#e8a070; }
+.sx-help{ padding:8px 10px; color:#6f7d8a; font-family:'Barlow'; font-size:12px; }
+@media (max-width: 900px){ #stx{ display:flex !important; flex-direction:column; overflow-y:auto; -webkit-overflow-scrolling:touch; }
+  #stx[style*="none"]{ display:none !important; }
+  #stx > div{ flex:0 0 auto; } .sx-chart{ height:46vh; min-height:280px; } .sx-wl, .sx-ord, .sx-wire{ overflow:visible; }
+  .sx-acct{ margin-left:0; gap:12px; } .sx-top{ gap:10px 16px; } .sx-wl td small{ max-width:160px; } .sx-wire{ padding-bottom:20px; } }
+`;
+  document.head.appendChild(st);
+}
 
 // ===================== boot, input, audio, loop =====================
 let MODE = 'title';
