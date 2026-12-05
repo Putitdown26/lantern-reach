@@ -7096,7 +7096,7 @@ function exEventsUpdate(dt){
   const R = S.robbery; if (R){
     if (!R.asked && vdist(P.pos, R.v.pos) < 1300 && !R.v.dead){ R.asked = true; const p = R.ps.find(e => !e.dead); if (p){ S.target = p; return openDialog(robberDialog(R, p)); } }
     const alive = R.ps.filter(e => !e.dead && e.side === 'hostile');
-    if (!R.joined && !alive.length && !R.v.dead && R.asked){ S.robbery = null; const cr = rint(3, 8) * 100; addCredits(cr, 'Saved ' + R.v.name); rep('guild', 5); rep('concord', 2, true); addXP(25); msg(R.v.name + ': "You saved our necks. Take this, and thank you."', '#e8c35a'); R.v.side = 'neutral'; }
+    if (!R.joined && !alive.length && !R.v.dead && R.asked){ S.robbery = null; const cr = rint(3, 8) * 100; msg(R.v.name + ': "You saved our necks. Take ' + fmt(cr) + ' credits, and thank you."', '#e8c35a'); addCredits(cr, 'Saved ' + R.v.name); rep('guild', 5); rep('concord', 2); addXP(25); R.v.side = 'neutral'; }
     else if (R.v.dead){ S.robbery = null; if (R.joined) rep('talon', 3, true); }
   }
   // the race
@@ -7104,7 +7104,7 @@ function exEventsUpdate(dt){
     if (dp < 480){ S.race = null; addCredits(Rc.stake * 2, 'Won a race'); addXP(20); msg('You win! ' + Rc.e.name + ' pays up: ' + fmt(Rc.stake * 2) + ' credits.', '#ffe46a'); sfx('good'); }
     else if (Rc.e.dead || dr < 200){ S.race = null; msg(Rc.e.name + ' wins the race. Your stake is gone.', '#ffaa66'); } }
   // pilgrims you're escorting
-  for (const e of S.ents) if (e.tag === 'pilgrimEsc' && e.dead && e.escaped && !e.paid){ e.paid = 1; addCredits(450, 'Escorted pilgrims'); rep('archive', 4); addXP(20); msg('The pilgrims reach the station safely. They send their thanks, and some money.', '#c8a0ff'); }
+  for (const e of S.ents) if (e.tag === 'pilgrimEsc' && e.dead && e.escaped && !e.paid){ e.paid = 1; msg('The pilgrims reach the station safely. They send their thanks and 450 credits.', '#c8a0ff'); addCredits(450, 'Escorted pilgrims'); rep('archive', 4); addXP(20); }
 }
 function smugglerDialog(e){
   const q = 4, c = pick(['arms', 'stims']), price = Math.round(CID[c].p * 0.6) * q;
