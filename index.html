@@ -16761,6 +16761,8 @@ function openMarket(){
     { const pen = repPenalty(G.loc); if (pen > 0.005) body.appendChild(h('div',{class:'note'}, 'The Guild dislikes you: prices here are '+Math.round(pen*100)+'% worse. Trading here slowly mends that.')); }
     const st = shipStats();
     body.appendChild(h('div',{class:'row between'}, h('div',{}, 'Credits ', h('b',{}, fmt(G.credits))), h('div',{}, 'Hold ', h('b',{}, cargoUsed()+'/'+st.cargo), st.holdCap?h('span',{class:'sub'},' · hidden '+hiddenUsed()+'/'+st.holdCap):null), stepBar()));
+    { const sellable = COMMODS.filter(c => canSell(G.loc, c.id) && have(c.id) > 0), worth = sellable.reduce((t, c) => t + sellPrice(G.loc, c.id) * have(c.id), 0);
+      if (sellable.length) body.appendChild(h('div',{class:'row'}, h('button',{class:'b', onclick:()=>{ const c0 = G.credits; for (const c of sellable) sellN(c.id, 'max'); msg('Sold the lot for '+fmt(G.credits - c0)+' cr.', '#e8c35a'); UI.refresh(); }}, 'Sell all cargo (about '+fmt(worth)+' cr)'))); }
     const tb = h('div',{class:'mkt'});
     tb.appendChild(h('div',{class:'mrow mh'}, h('span',{},'Good'), h('span',{},'Buy'), h('span',{},'Sell'), h('span',{},'Hold'), h('span',{},'')));
     for (const c of COMMODS){
