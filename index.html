@@ -18656,23 +18656,124 @@ function corpModelFor(e){
   const nm = corpBuildings(c), st = corpState(c);
   return {key: 'H:corp:' + c.k + ':' + nm.length + (st.hurt ? 'h' : '') + (st.building ? 'b' : ''), make: () => rockOutpost(e, typeof SPACE_ROCKS !== 'undefined' && SPACE_ROCKS ? D[1] : null, nm, Object.assign({big: 1.35}, st))};
 }
+// ---- your dealings with each company: work, wholesale, sabotage ----
+function corpRep(c){ const x = stx(); x.cs = x.cs || {}; return x.cs[c.k] || 0; }
+function corpRepAdd(c, n){ const x = stx(); x.cs = x.cs || {}; x.cs[c.k] = Math.max(-60, Math.min(60, (x.cs[c.k] || 0) + n)); }
+function corpJobs(){ const x = stx(); return (x.cjob = x.cjob || []); }
+const CORP_NEEDS = {brice: ['food', 'meds', 'mach'], smelt: ['food', 'mach', 'meds'], halc: ['mach', 'meds', 'elec'], valc: ['alloys', 'elec', 'mach'], grain: ['water', 'mach', 'meds'], skim: ['mach', 'elec', 'food'], cov: ['food', 'meds', 'lux']};
+// today's offers from a company (two at most): bring supplies here, haul our goods to a hub, or clear raiders off our haulers
+function corpOffers(c){
+  const x = stx(); x.coff = x.coff || {}; let o = x.coff[c.k];
+  if (o && o.day === G.day) return o.list;
+  const d = stxDef(c), R = (k) => hashS(c.k + G.day + k), list = [];
+  const need = CORP_NEEDS[c.base][R('n') % 3], nn = 6 + R('q') % 7;
+  list.push({id: c.k + G.day + 's', type: 'supply', item: need, n: nn, pay: Math.round(basePrice(S.sys, need) * nn * 1.35 / 10) * 10 + 150, days: 6});
+  if (d.goods.length){ const g = d.goods[R('g') % d.goods.length], to = STX_HUBS.filter(h2 => h2 !== CORP_SITE[c.base][0])[R('t') % 7], nh = 6 + R('h') % 9;
+    list.push({id: c.k + G.day + 'h', type: 'haul', item: g, n: nh, to, pay: 250 + nh * 45, dep: Math.round(basePrice(S.sys, g) * nh * 0.9 / 10) * 10, days: 7}); }
+  else list.push({id: c.k + G.day + 'd', type: 'defend', n: 2 + R('d') % 2, pay: 700 + (R('p') % 4) * 100});
+  if (c.base === 'valc' && list.length < 3) list.push({id: c.k + G.day + 'd', type: 'defend', n: 2 + R('d') % 2, pay: 700 + (R('p') % 4) * 100});
+  x.coff[c.k] = {day: G.day, list}; return list;
+}
+function corpJobText(j){
+  return j.type === 'supply' ? 'Bring ' + j.n + ' ' + CID[j.item].n + ' to the outpost (' + fmt(j.pay) + ' cr)'
+    : j.type === 'haul' ? 'Haul ' + j.n + ' ' + CID[j.item].n + ' to ' + SYSTEMS[j.to].n + ' (' + fmt(j.pay) + ' cr; ' + fmt(j.dep || 0) + ' cr deposit, back on delivery)'
+    : 'Drive off the ' + j.n + ' raiders hitting our haulers (' + fmt(j.pay) + ' cr)';
+}
+function corpTake(c, j){
+  const J = Object.assign({}, j, {k: c.k, base: c.base, due: G.day + (j.days || 0)}); J.sys = S.sys;
+  if (j.type === 'haul'){ if (cargoFree(j.item) < j.n) return 'Not enough room in your hold.'; if (G.credits < (j.dep || 0)) return 'You can\'t cover the deposit.'; if (j.dep) addCredits(-j.dep, c.n + ' cargo deposit'); give(j.item, j.n); }
+  if (j.type === 'defend'){ const site = S.sites.find(t => t.kind === 'corp' && t.corp === c.base), p0 = vadd(site.pos, vmul(randUnit(), 1400));
+    for (let i = 0; i < j.n; i++){ const e = spawnShip(i ? 'skiff' : 'raider', vadd(p0, [i * 90, 0, 0]), 'hostile'); e.ai.mode = 'hunt'; e.corpJob = J.id; } }
+  corpJobs().push(J); const x = stx(); x.coff[c.k].list = x.coff[c.k].list.filter(o => o.id !== j.id);
+  journal(c.n + ': ' + corpJobText(j) + '.');
+  return null;
+}
+function corpPay(J, c, ok, why){
+  const x = stx(); x.cjob = corpJobs().filter(o => o !== J);
+  if (!c) return;
+  if (ok){ addCredits(J.pay + (J.dep || 0), c.n + ' job'); addXP(20); corpRepAdd(c, 6); stxShock(c, J.type === 'defend' ? 3 : 2, J.type === 'supply' ? 'outpost resupplied' : J.type === 'haul' ? 'delivery made on time' : 'raiders driven off their haulers', false);
+    msg(c.n + ': "' + (why || 'Good work.') + '" ' + fmt(J.pay) + ' credits paid' + (J.dep ? ', and your ' + fmt(J.dep) + ' deposit back.' : '.'), '#e8c35a'); }
+  else { corpRepAdd(c, -5); msg(c.n + ': "' + (why || 'You let us down.') + '"', '#ffaa66'); journal('Let ' + c.n + ' down: ' + corpJobText(J) + '.'); }
+}
+// jobs run out; the raiders' job is done when they are
+function corpTick(){
+  if (!G || !G.stx || !S) return;
+  for (const J of corpJobs().slice()){ const c = stxCo(J.k);
+    if (!c){ corpPay(J, null); continue; }
+    if (J.type === 'defend'){ if (S.sys !== J.sys) corpPay(J, c, false, 'You left us to the raiders.');
+      else if (!S.ents.some(e => e.corpJob === J.id && !e.dead)) corpPay(J, c, true, 'That\'s the last of them. Thank you.'); continue; }
+    if (G.day > J.due) corpPay(J, c, false, J.type === 'haul' ? 'Our cargo never arrived. Keep it, and don\'t come back for a while.' : 'Too late. We found it elsewhere.');
+  }
+}
+function corpOnDock(sys){
+  for (const J of corpJobs().slice()) if (J.type === 'haul' && J.to === sys){ const c = stxCo(J.k);
+    if (have(J.item) >= J.n){ give(J.item, -J.n); corpPay(J, c, true, 'Delivered. Nice and quick.'); if (typeof netLog === 'function') netLog(c ? c.n : 'Company', 'Delivery of ' + J.n + ' ' + CID[J.item].n + ' received. ' + fmt(J.pay) + ' cr paid.', 'sys'); } }
+}
+// wholesale: the company's own goods, about a fifth under hub prices, in lots, limited stock each day
+function corpWholePrice(c, cid){ return Math.max(1, Math.round(basePrice(S.sys, cid) * (0.8 - Math.max(0, Math.min(0.08, corpRep(c) * 0.002))))); }
+function corpStock(c){ const x = stx(); x.ws = x.ws || {}; if (!x.ws[c.k] || x.ws[c.k].day !== G.day) x.ws[c.k] = {day: G.day, left: 40}; return x.ws[c.k]; }
+function corpBuy(c, cid, n){
+  const st = corpStock(c), p = corpWholePrice(c, cid); n = Math.min(n, st.left, cargoFree(cid), Math.floor(G.credits / p));
+  if (n <= 0) return msg(st.left <= 0 ? 'Their stock is gone for today.' : 'No room or no money.', '#ffaa66');
+  addCredits(-n * p, c.n + ' wholesale'); give(cid, n); st.left -= n; G.cost = G.cost || {}; G.cost[cid] = p; sfx('good');
+  msg('Bought ' + n + ' ' + CID[cid].n + ' at ' + fmt(p) + ' cr each.', '#e8c35a');
+}
+// sabotage: hurt the company (and its shares). Once in ten days a company; they double the guards after.
+function corpSab(c, how){
+  const x = stx(); x.sab = x.sab || {}; x.sab[c.k] = G.day;
+  const site = S.sites.find(t => t.kind === 'corp' && t.corp === c.base);
+  const guards = (n) => { for (let i = 0; i < n; i++){ const e = spawnShip('raider', vadd(site.pos, vmul(randUnit(), 700)), 'hostile', {fac: 'corp', name: c.n + ' Security', c: '#e8c35a'}); e.ai.mode = 'hunt'; } };
+  if (how === 'charges'){ const seen = Math.random() < 0.6; stxShock(c, -rint(10, 16), 'explosion at the ' + SYSTEMS[S.sys].n + ' outpost', true);
+    if (seen){ corpRepAdd(c, -40); rep('concord', -6); addHeat(18, 'sabotage at an outpost'); guards(2); return 'The charges go off behind you. A loading arm folds into the dark and fire spills from the warehouse. Their security saw you, and they\'re coming.'; }
+    corpRepAdd(c, -10); return 'The charges go off behind you. A loading arm folds into the dark and fire spills from the warehouse. Nobody saw who did it.'; }
+  if (how === 'hack'){ const ch = Math.min(0.9, 0.35 + ((G.skills && G.skills.hacking) || 0) * 0.12);
+    if (Math.random() < ch){ stxShock(c, -rint(6, 10), 'systems failure at the outpost', true); return 'You slip into their control net and scramble the scheduling. Haulers sit idle for days, and the books won\'t balance.'; }
+    corpRepAdd(c, -30); addHeat(8, 'hacking a company'); guards(1); return 'Their firewall trips. Alarms on every channel, and a security ship peels away from the outpost.'; }
+  if (how === 'steal'){ const d = stxDef(c), g = d.goods.length ? pick(d.goods) : 'lux', n = Math.min(cargoFree(g), rint(6, 10));
+    if (n > 0) give(g, n); stxShock(c, -4, 'shipment stolen from the outpost', true); corpRepAdd(c, -30); addHeat(10, 'theft from a company'); guards(2);
+    return n > 0 ? 'You cut a container loose and haul it into your hold: ' + n + ' ' + CID[g].n + '. Their security is already scrambling.' : 'You cut a container loose, but your hold is full. It tumbles away. Their security is scrambling anyway.'; }
+}
 function corpDialog(s){
   const c = corpOf(s.corp), d = c && stxDef(c), x = stx(); if (!c) return null;
-  const st = corpState(c), n = corpBuildings(c).length, h = c.hist, p10 = h[Math.max(0, h.length - 11)] || c.p, ch = Math.round((c.p / p10 - 1) * 100);
+  const rp = () => corpRep(c), hostile = () => rp() <= -30, cool = () => x.sab && x.sab[c.k] != null && G.day - x.sab[c.k] < 10;
+  const st = corpState(c), n = corpBuildings(c).length, hi = c.hist, p10 = hi[Math.max(0, hi.length - 11)] || c.p, ch = Math.round((c.p / p10 - 1) * 100);
   const own = x.hold[c.k] || 0, last = x.tick.find(t => t.k === c.k);
   const soon = x.pend.find(q => q.k === c.k && !q.done && q.real);
   const mood = c.assets > 120 ? 'Business is good. We can barely keep up.' : c.assets > 80 ? 'Steady. Can\'t complain.' : c.assets > 45 ? 'Lean times. Half the crew are on short shifts.' : 'Honestly? I don\'t know how long we\'ll last.';
+  const mine = () => corpJobs().filter(J => J.k === c.k);
+  const standing = () => { const v = rp(); return 'Standing with them: ' + (v >= 30 ? 'trusted' : v >= 10 ? 'friendly' : v > -10 ? 'neutral' : v > -30 ? 'wary' : 'hostile') + ' (' + v + ').'; };
+  let outcome = '';
   return {n: c.n, role: 'Outpost · ' + SYSTEMS[S.sys].n, c: '#e8c35a', start: () => 'a', N: {
-    a: {t: () => '"' + c.n + ' outpost. We handle ' + d.what + '. ' + (st.hurt ? 'Watch the debris, we\'re still putting out fires.' : st.building ? 'Mind the cranes, we\'re building.' : 'Keep clear of the loading lanes.') + '"' +
-      '\n\nBuildings: ' + n + ' of 9.' + '\nShares (' + c.tk + '): ' + c.p.toFixed(2) + ' cr, ' + (ch >= 0 ? '+' : '') + ch + '% over ten days.' +
-      (own > 0 ? '\nYou own ' + own + ' shares.' : own < 0 ? '\nYou are short ' + (-own) + ' shares.' : '') + (last ? '\nLatest on the ticker: ' + last.t : ''), o: [
-      ['"How\'s business?"', 'biz'],
+    a: {t: () => (hostile() ? '"Turn around. You\'re not welcome at ' + c.n + '."' : '"' + c.n + ' outpost. We handle ' + d.what + '. ' + (st.hurt ? 'Watch the debris, we\'re still putting out fires.' : st.building ? 'Mind the cranes, we\'re building.' : 'Keep clear of the loading lanes.') + '"') +
+      '\n\nBuildings: ' + n + ' of 9. ' + standing() + '\nShares (' + c.tk + '): ' + c.p.toFixed(2) + ' cr, ' + (ch >= 0 ? '+' : '') + ch + '% over ten days.' +
+      (own > 0 ? ' You own ' + own + '.' : own < 0 ? ' You are short ' + (-own) + '.' : '') + (last ? '\nLatest on the ticker: ' + last.t : ''), o: () => [
+      ['"Got any work?"', 'work', null, () => !hostile()],
+      ['"I\'m buying wholesale."', 'whole', null, () => !hostile() && d.goods.length > 0],
+      ['"How\'s business?"', 'biz', null, () => !hostile()],
+      ['Sabotage the outpost…', 'sab'],
       ['Fly on.', null]]},
-    biz: {t: () => '"' + mood + '"' + (soon ? (soon.up ? ' The crew chief leans in. "Between us, there\'s something big coming. ' + soon.what + '. Any day now."' : ' The crew chief glances round. "Word is ' + soon.what.toLowerCase() + '. Don\'t repeat that."') : ''), o: [['Thanks.', null, () => { s.act = 'HAIL'; }]]}}};
+    biz: {t: () => '"' + mood + '"' + (soon ? (soon.up ? ' The crew chief leans in. "Between us, there\'s something big coming. ' + soon.what + '. Any day now."' : ' The crew chief glances round. "Word is ' + soon.what.toLowerCase() + '. Don\'t repeat that."') : ''), o: [['Back.', 'a']]},
+    work: {t: () => { const m = mine(), of = corpOffers(c); return (m.length ? 'Your jobs for them:\n' + m.map(J => '• ' + corpJobText(J) + (J.type === 'defend' ? '' : ', due day ' + J.due)).join('\n') + '\n\n' : '') +
+        (of.length && m.length < 2 ? '"Here\'s what we need today."' : m.length >= 2 ? '"Finish what you\'ve got first."' : '"Nothing more today. Come back tomorrow."') + (outcome ? '\n\n' + outcome : ''); },
+      o: () => { const m = mine(), out = [];
+        for (const J of m) if (J.type === 'supply') out.push(['Hand over ' + J.n + ' ' + CID[J.item].n + ' (you have ' + have(J.item) + ')', 'work', () => { if (have(J.item) < J.n){ outcome = 'You don\'t have enough ' + CID[J.item].n + '.'; return; } give(J.item, -J.n); outcome = ''; corpPay(J, c, true, 'Just what we needed.'); }]);
+        if (m.length < 2) for (const j of corpOffers(c)) out.push([corpJobText(j), 'work', () => { outcome = corpTake(c, j) || (j.type === 'haul' ? 'They load the cargo into your hold.' : j.type === 'defend' ? 'Raiders on your scanner. Go.' : 'Bring it here before day ' + (G.day + j.days) + '.'); if (j.type === 'defend'){ closePanel(); return ''; } }]);
+        out.push(['Back.', 'a']); return out; }},
+    whole: {t: () => { const sk = corpStock(c); return '"We sell by the lot, straight off the line. ' + (rp() >= 10 ? 'For you, a better rate." ' : 'Cash only." ') + '\n\nStock left today: ' + sk.left + ' units.\n' + d.goods.map(g => CID[g].n + ': ' + fmt(corpWholePrice(c, g)) + ' cr (hub ' + fmt(buyPrice(S.sys, g)) + '). You have ' + have(g) + '.').join('\n') + '\nYour credits: ' + fmt(G.credits) + '. Room: ' + cargoFree() + '.'; },
+      o: () => { const out = []; for (const g of d.goods){ out.push(['Buy 5 ' + CID[g].n, 'whole', () => { corpBuy(c, g, 5); }]); out.push(['Buy 10 ' + CID[g].n, 'whole', () => { corpBuy(c, g, 10); }]); } out.push(['Back.', 'a']); return out; }},
+    sab: {t: () => cool() ? 'They\'ve doubled the guards since last time. Not now.' : 'Hurting ' + c.n + ' hurts its shares too. If you\'re short ' + c.tk + ', that pays.\n\nPlant charges: big damage, they may see you. Hack their systems: needs hacking skill, quiet if it works. Steal a shipment: free cargo, but they\'ll know.',
+      o: () => cool() ? [['Back.', 'a']] : [
+        ['Plant charges on the warehouse', 'sabdone', () => { outcome = corpSab(c, 'charges'); }],
+        ['Hack their control net (hacking ' + (((G.skills && G.skills.hacking) || 0)) + ')', 'sabdone', () => { outcome = corpSab(c, 'hack'); }],
+        ['Steal a shipment', 'sabdone', () => { outcome = corpSab(c, 'steal'); }],
+        ['Back.', 'a']]},
+    sabdone: {t: () => outcome, o: [['Get clear.', null]]}}};
 }
 if (typeof ECO_ON !== 'undefined' && ECO_ON){
   const _xe = exploreEnter; exploreEnter = function(a, b){ _xe(a, b); try { corpSites(a); } catch (er){ console.warn(er); } };
   const _sa = siteAct; siteAct = function(){ const s = siteNear(); if (s && s.kind === 'corp'){ const dg = corpDialog(s); if (dg) openDialog(dg); return; } return _sa(); };
+  const _ct = claimSpaceTick; claimSpaceTick = function(dt){ _ct(dt); try { corpTick(); } catch (er){ console.warn(er); } };
+  const _nd = nineOnDock; nineOnDock = function(sys){ _nd(sys); try { corpOnDock(sys); } catch (er){ console.warn(er); } };
   const _kc = kitModelFor; kitModelFor = function(e){ if (e.site && e.site.kind === 'corp'){ const m = corpModelFor(e); if (m) return m; } return _kc(e); };
 }
 
