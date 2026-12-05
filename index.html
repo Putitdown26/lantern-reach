@@ -5243,14 +5243,23 @@ function canSell(sys, cid){
   if (c.ill) return !!S.bm;
   return true;
 }
-function buyPrice(sys,cid){ const d = sys===G.loc && typeof dealPct==='function' ? dealPct('K') : 0; return Math.max(1, Math.round(basePrice(sys,cid)*1.05*(1-G.skills.trade*0.02)*(1-d))); }
-function sellPrice(sys,cid){ const d = sys===G.loc && typeof dealPct==='function' ? dealPct('K') : 0; return Math.max(1, Math.round(basePrice(sys,cid)*0.95*(1+G.skills.trade*0.02)*(1+d*0.5))); }
+// a station whose faction hates you still trades, but at a worse rate (up to 20% at -100)
+function repPenalty(sys){ const f = SYSTEMS[sys] && SYSTEMS[sys].fac; if (f!=='guild') return 0; return clamp((-10 - (G.rep.guild||0)) / 90, 0, 1) * 0.2; }
+function buyPrice(sys,cid){ const d = sys===G.loc && typeof dealPct==='function' ? dealPct('K') : 0; return Math.max(1, Math.round(basePrice(sys,cid)*1.05*(1-G.skills.trade*0.02)*(1-d)*(1+repPenalty(sys)))); }
+function sellPrice(sys,cid){ const d = sys===G.loc && typeof dealPct==='function' ? dealPct('K') : 0; return Math.max(1, Math.round(basePrice(sys,cid)*0.95*(1+G.skills.trade*0.02)*(1+d*0.5)*(1-repPenalty(sys)))); }
 function driftAll(){
   if (G && G.rep && G.rep.talon < 0) G.rep.talon = Math.min(0, G.rep.talon + 2);   // grudges fade: the Talon have short memories, and long lists
   for (const s in SYSTEMS) for (const c of COMMODS){
     const v = sysDrift(s, c.id);
     setDrift(s, c.id, v + rnd(-0.07,0.07) + (1-v)*0.2);
   }
+}
+// honest trade at a Guild station slowly mends a poor standing: +1 per 1,500 cr traded, at most +3 a day
+function guildTrade(sys, p){
+  if (SYSTEMS[sys].fac!=='guild' || G.rep.guild >= 10) return;
+  const t = G.gtr && G.gtr.day===G.day ? G.gtr : (G.gtr = {day:G.day, n:0, acc:0});
+  if (t.n >= 3) return;
+  t.acc += p; if (t.acc >= 1500){ t.acc -= 1500; t.n++; rep('guild', 1); }
 }
 function trade(cid, n){ // n>0 buy, n<0 sell
   const sys = G.loc;
@@ -5259,13 +5268,13 @@ function trade(cid, n){ // n>0 buy, n<0 sell
     if (G.credits < p) return toast('Not enough credits','bad');
     if (cargoFree(cid)<1) return toast('Hold is full','bad');
     G.credits -= p; give(cid,1); setDrift(sys,cid,sysDrift(sys,cid)+0.008);
-    G.stats.trades++; G.cost = G.cost||{}; G.cost[cid] = p;
+    G.stats.trades++; G.cost = G.cost||{}; G.cost[cid] = p; guildTrade(sys, p);
     { const m = G.missions.find(x=>(x.type==='supply'||x.type==='fetch') && x.cid===cid && x.dest===sys); if (m && have(cid)===m.qty) toast('You have the '+m.qty+' '+CID[cid].n+' for your contract. Hand them over on the contracts board.','good'); }
   } else {
     if (have(cid)<1) return;
     const p = sellPrice(sys,cid);
     G.credits += p; give(cid,-1); setDrift(sys,cid,sysDrift(sys,cid)-0.008);
-    G.stats.trades++;
+    G.stats.trades++; guildTrade(sys, p);
     if (G.cost && G.cost[cid]) { G.stats.profit += p - G.cost[cid]; if (p>G.cost[cid]*1.15 && Math.random()<0.25) addXP(1); }
   }
   sfx('click');
@@ -5289,7 +5298,7 @@ function canDock(sys){
   if (G.banned && G.banned[sys]!=null && G.day - G.banned[sys] < 15) return {ok:false, why:'You are banned from '+S.st+' for another '+(15-(G.day-G.banned[sys]))+' day(s).'};
   if (LAWFUL[sys] !== undefined && heat() >= LAWFUL[sys]) return {ok:false, wanted:true, why:S.st+' refuses clearance: you are wanted (level '+wantedStars()+'). Pay the fine or wait it out.'};
   const r = G.rep[S.fac];
-  const lim = S.fac==='talon' ? -25 : S.fac==='concord' ? -30 : -45;
+  const lim = S.fac==='talon' ? -25 : S.fac==='concord' ? -30 : -999;   // the Guild never turns trade away; it charges instead
   if (r < lim) return {ok:false, why:S.st+' refuses docking clearance. ('+FACTIONS[S.fac].n+' standing too low)'};
   return {ok:true};
 }
@@ -5373,8 +5382,11 @@ function genBoard(sys){
 function board(sys){
   const b = G.boards[sys];
   if (!b || b.day !== G.day) G.boards[sys] = {day:G.day, list:genBoard(sys)};
-  return G.boards[sys].list;
+  const L = G.boards[sys].list;
+  return guildShuns(sys) ? L.filter(m=>m.fac!=='guild') : L;
 }
+function guildShuns(sys){ return SYSTEMS[sys] && SYSTEMS[sys].fac==='guild' && G.rep.guild < -30; }
+function guildDockFee(sys){ return guildShuns(sys) ? Math.round((40 + (-30 - G.rep.guild) * 4) / 10) * 10 : 0; }
 function acceptMission(m){
   if (G.missions.length >= 5) return toast('You can hold at most 5 contracts','bad');
   if (m.qty && m.type!=='fetch' && m.type!=='supply'){
@@ -6701,6 +6713,7 @@ function tryDock(){
   if (!c.ok && S.sys === 'vesk' && !(G.banned && G.banned.vesk != null && G.day - G.banned.vesk < 15)) return veskBribe();
   if (!c.ok) return msg(c.why,'#ff6a5a');
   // you can always dock, whatever is chasing you (unless you owe a fine, above)
+  { const fee = guildDockFee(S.sys); if (fee){ const paid = Math.min(fee, Math.max(0, G.credits)); if (paid) addCredits(-paid, 'Guild docking fee'); msg('The Guild lets you dock, coldly. Docking fee: '+fmt(paid)+' cr.', '#ddbb66'); } }
   G.hp = P.hp; G.sp = P.maxSh; G.loc = S.sys; G.lastDock = S.sys;
   sfx('dock');
   S = null;
@@ -16741,6 +16754,7 @@ function sellN(cid, n){ if (n==='max') n = 999; for (let i=0;i<n && have(cid)>0;
 function openMarket(){
   openPanel(SYSTEMS[G.loc].st+' · Market', body => {
     { const dn = dealNote('K'); if (dn) body.appendChild(dn); }
+    { const pen = repPenalty(G.loc); if (pen > 0.005) body.appendChild(h('div',{class:'note'}, 'The Guild dislikes you: prices here are '+Math.round(pen*100)+'% worse. Trading here slowly mends that.')); }
     const st = shipStats();
     body.appendChild(h('div',{class:'row between'}, h('div',{}, 'Credits ', h('b',{}, fmt(G.credits))), h('div',{}, 'Hold ', h('b',{}, cargoUsed()+'/'+st.cargo), st.holdCap?h('span',{class:'sub'},' · hidden '+hiddenUsed()+'/'+st.holdCap):null), stepBar()));
     const tb = h('div',{class:'mkt'});
@@ -16818,6 +16832,7 @@ function openJobs(){
     { const dn = dealNote('J'); if (dn) body.appendChild(dn); }
     body.appendChild(h('h3',{},'Available'));
     const list = board(G.loc); const jb = dealPct('J'), payOf = m => Math.round(m.reward * (1 + jb));
+    if (guildShuns(G.loc)) body.appendChild(h('div',{class:'note'},'The Guild won\'t give you work here until your standing is above -30. Trade here, or take escort and salvage jobs elsewhere.'));
     if (!list.length) body.appendChild(h('div',{class:'note'},'The board is empty. Check back after your next jump.'));
     for (const m of list){
       body.appendChild(h('div',{class:'item'}, h('div',{}, h('b',{},m.title)), h('div',{class:'sub'}, m.desc+' · '+hops(G.loc,m.dest)+' jump(s)'),
@@ -17019,7 +17034,7 @@ function openPilot(tab){
         body.appendChild(h('div',{class:'item'}, h('div',{}, h('b',{style:'color:'+FACTIONS[k].c}, FACTIONS[k].n), ' · '+repLabel(v)+' ('+v+')'),
           h('div',{class:'repbar'}, h('div',{style:'left:'+(v<0?50+v/2:50)+'%;width:'+Math.abs(v)/2+'%;background:'+(v<0?'#ff5a4e':'#5dff8f')})), h('div',{class:'sub'}, FACTIONS[k].d)));
       }
-      body.appendChild(h('div',{class:'note'}, 'Concord below -30: you are wanted. Red Talon at 30+: raiders leave you alone. Low standing can bar you from docking.'));
+      body.appendChild(h('div',{class:'note'}, 'Concord below -30: you are wanted. Red Talon at 30+: raiders leave you alone. Guild below -30: no Guild work, a docking fee and worse prices at Guild stations. Talon or Concord standing too low bars you from their stations.'));
     } else if (t==='jobs'){
       if (!G.missions.length) body.appendChild(h('div',{class:'note'},'No active contracts. Find work on the contracts board at any hub.'));
       for (const m of G.missions) body.appendChild(missionItem(m, true));
