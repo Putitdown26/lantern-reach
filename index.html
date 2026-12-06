@@ -301,6 +301,21 @@ body.worn.noir .tbox{ background:linear-gradient(170deg, rgba(35,33,29,.96), rgb
 </style>
 </head>
 <body>
+<!-- loading screen: shown while the browser takes in the (large) game file; boot() fades it out -->
+<div id="boot" style="position:fixed;inset:0;z-index:9999;background:#06070a;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;transition:opacity .8s;color:#d9c9a3;font-family:'Barlow Condensed','Barlow',system-ui,sans-serif">
+  <style>
+    #boot .ring{width:120px;height:120px;border-radius:50%;border:3px solid rgba(232,195,90,.18);border-top-color:#e8c35a;border-right-color:#c8952f;box-shadow:0 0 40px rgba(232,170,60,.25),inset 0 0 30px rgba(232,170,60,.12);animation:bootspin 2.4s linear infinite}
+    #boot .core{position:absolute;width:14px;height:14px;border-radius:50%;background:#ffd88a;box-shadow:0 0 24px 8px rgba(255,190,90,.55);animation:bootpulse 1.6s ease-in-out infinite}
+    #boot .t{font-size:34px;letter-spacing:.32em;font-weight:700;color:#e8d6a8;margin-left:.32em}
+    #boot .s{font-size:14px;letter-spacing:.28em;color:#8a7f68;text-transform:uppercase;animation:bootfade 2s ease-in-out infinite}
+    @keyframes bootspin{to{transform:rotate(360deg)}}
+    @keyframes bootpulse{50%{transform:scale(.6);opacity:.6}}
+    @keyframes bootfade{50%{opacity:.35}}
+  </style>
+  <div style="position:relative;display:flex;align-items:center;justify-content:center"><div class="ring"></div><div class="core"></div></div>
+  <div class="t">LANTERN REACH</div>
+  <div class="s">Lighting the Lanterns…</div>
+</div>
 <canvas id="cv"></canvas><div id="grain"></div>
 <div id="topbar"><span class="loc" id="tLoc"></span><span class="day" id="tDay"></span><span class="cr" id="tCr"></span><span id="tWanted" style="display:none"></span><button id="tRot" title="Turn the view (Q / R)" style="display:none">⟳</button><button id="tMap">Map</button><button id="tPilot">Pilot</button><button id="tMenu">☰</button></div>
 <div id="spaceui">
@@ -19090,6 +19105,8 @@ function boot(){
   initMeshes(); resize(); bindInput(); applyComicBody();
   showTitle();
   requestAnimationFrame(frame);
+  // the title is up: fade the loading screen away after it has drawn once
+  const bt = document.getElementById('boot'); if (bt) requestAnimationFrame(() => requestAnimationFrame(() => { bt.style.opacity = '0'; setTimeout(() => bt.remove(), 900); }));
 }
 window.addEventListener('load', boot);
 
