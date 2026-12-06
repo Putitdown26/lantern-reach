@@ -4171,6 +4171,7 @@ three/build/three.module.js:
 </script>
 <script>
 'use strict';
+const BUILD = "06 Dec 07:30";
 // ===================== comic art style helpers =====================
 function noirOn(){ return SETTINGS.look === 'noir' || SETTINGS.look === 'worn'; }
 // worn: noir underneath, plus grime, history and pools of light (trial mood, compare with Noir)
@@ -13641,7 +13642,7 @@ const WEB_TALK = {   // overheard about the people in the web, by hub; each line
 // Messages fade on their own: a gauge runs down and then they go (longer messages stay longer). Anything already in your log isn't shown again.
 function feedLife(text){ return Math.min(90, 30 + String(text).length * 0.18); }   // about 30 s for a short line, up to a minute and a half for a long one
 function netLog(who, text, cls, intel){ const ttl = (intel && intel.title) || String(text).replace(/^"|"$/g, ''); if (who !== 'YOUR NOTES' && cls !== 'warn' && typeof logHas === 'function' && logHas(ttl)) return;
-  NET.feed.push({who, text, cls: cls || '', at: NET.clock(), intel: intel || null, born: performance.now(), life: feedLife(text)}); if (who === 'YOUR NOTES') logAdd('note', text); NET.ping = {g: cls === 'ic' ? 'people' : cls === 'sys' || cls === 'warn' ? 'sys' : null, t: NET.t, who: cls === 'ic' ? Object.keys(NET_WHO).find(id => id !== 'spire' && new RegExp('\\b' + NET_WHO[id] + '\\b').test(text)) : null}; if (NET.feed.length > 80) NET.feed.shift(); if (NET.on) netRender(); }
+  NET.feed.push({who, text, cls: cls || '', at: NET.clock(), intel: intel || null, born: performance.now(), life: feedLife(text)}); if (!NET.logOpen) NET.unread = (NET.unread || 0) + 1; if (who === 'YOUR NOTES') logAdd('note', text); NET.ping = {g: cls === 'ic' ? 'people' : cls === 'sys' || cls === 'warn' ? 'sys' : null, t: NET.t, who: cls === 'ic' ? Object.keys(NET_WHO).find(id => id !== 'spire' && new RegExp('\\b' + NET_WHO[id] + '\\b').test(text)) : null}; if (NET.feed.length > 80) NET.feed.shift(); if (NET.on) netRender(); }
 NET.clock = () => { const s = Math.floor((78420 + G.day * 3600 + (performance.now() / 1000) * 60) % 86400); /* station night */ return [Math.floor(s / 3600), Math.floor(s / 60) % 60].map(v => String(v).padStart(2, '0')).join(':'); };
 const NET_IC = [   // intercepted ship-to-ship talk: about people, trade, and the odd tip
   () => NET.sys === 'haldane' ? pick(NET_TALK) : pick(WEB_TALK[NET.sys] || [['"Quiet tonight."']]),
@@ -13930,7 +13931,8 @@ function netBuild(){
   const node = NET_NODE[NET.sys];
   const root = h('div', {id: 'net'},
     h('div', {class: 'nethead'}, h('div', {class: 'netnode'}, h('b', {}, node.name), h('span', {}, node.motto)), h('div', {class: 'netme', id: 'netme'})),
-    h('div', {class: 'netbar'}, ...[['PILOT', () => openPilot('pilot')], ['SHIP', () => openPilot('ship')], ['JOURNAL', () => openPilot('log')], ['CONTRACTS', () => openPilot('jobs')], ['LOG', () => openShipLog()], ['MAP', () => openMap(false)], ['☰', () => openMenu()]].map(([l, f]) => h('button', {onclick: () => { sfx('click'); f(); }}, l))),
+    h('div', {class: 'netbar'}, ...[['PILOT', () => openPilot('pilot')], ['SHIP', () => openPilot('ship'), 'wideonly'], ['JOURNAL', () => openPilot('log'), 'wideonly'], ['CONTRACTS', () => openPilot('jobs')], ['LOG', () => openShipLog()], ['MAP', () => openMap(false)],
+      ['COMMS', () => netLogOpen(!NET.logOpen), 'narrowonly netcommsb'], ['☰', () => openMenu(), 'netmenub']].map(([l, f, c]) => h('button', {class: c || '', onclick: () => { sfx('click'); f(); }}, l))),
     h('div', {class: 'netcam'}, h('canvas', {id: 'netcv'}), h('div', {class: 'netscan'}), h('div', {class: 'netcamlbl', id: 'netcamlbl'})),
     h('div', {class: 'netsub', id: 'netsub', role: 'button', onclick: () => { sfx('click'); netLogOpen(true); }}),
     h('div', {class: 'netside', id: 'netside'}, h('div', {class: 'netlogh'}, h('b', {}, 'COMMS'), h('button', {class: 'netx', onclick: () => { sfx('click'); netLogOpen(false); }}, '✕')), h('div', {id: 'netbody'})));
@@ -13951,6 +13953,7 @@ function netRender(){
   const gauge = f => { const age = (performance.now() - (f.born || performance.now())) / 1000, life = f.life || 30; return h('div', {class: 'nm-gauge'}, h('i', {style: 'animation-duration:' + life + 's;animation-delay:' + (-age) + 's'})); };
   for (const f of NET.feed) body.appendChild(h('div', {class: 'netmsg ' + f.cls}, h('div', {class: 'nm-h'}, h('b', {}, f.who), h('span', {}, f.at)), h('div', {class: 'nm-t'}, f.text), h('div', {class: 'nm-btns'}, saveBtn(f), disBtn(f)), gauge(f)));
   requestAnimationFrame(() => { body.scrollTop = body.scrollHeight; });
+  { const cb = document.querySelector('.netcommsb'); if (cb){ const n = NET.logOpen ? 0 : Math.min(NET.unread || 0, NET.feed.length); cb.textContent = n ? 'COMMS ' + n : 'COMMS'; cb.classList.toggle('new', n > 0); cb.classList.toggle('on', !!NET.logOpen); } }
   const sub = $('netsub'), f = NET.feed[NET.feed.length - 1]; if (sub){ sub.innerHTML = ''; sub.className = 'netsub ' + (f ? f.cls : '');
     if (f) sub.append(h('div', {class: 'ns-h'}, h('b', {}, f.who), h('span', {}, 'COMMS ' + NET.feed.length + ' ▴')), h('div', {class: 'ns-t'}, f.text), ...[saveBtn(f)].filter(Boolean)); }
 }
@@ -14161,6 +14164,13 @@ body.net #cv{ visibility:hidden; } body.net{ background:#050608; }
 .netbar{ display:flex; gap:4px; padding:6px 8px; border-bottom:1px solid #b08a3a33; background:#0c0b09; pointer-events:auto; overflow-x:auto; }
 .netbar button{ flex:1 0 auto; min-height:34px; padding:0 8px; background:#14130f; border:1px solid #3a3326; color:#e8dcc0; font:700 12px 'Barlow Condensed'; letter-spacing:.12em; border-radius:0; }
 .netbar button:active{ border-color:#8cdcff; color:#8cdcff; }
+/* phones (portrait): Ship and Journal live under Pilot; the comms feed is a button that pulls the feed up, not a strip along the bottom */
+.netbar .narrowonly{ display:none; }
+@media (max-aspect-ratio: 5/4){ .netbar{ overflow:hidden; gap:3px; padding:6px 6px; } .netbar .wideonly{ display:none; } .netbar .narrowonly{ display:block; }
+  .netbar button{ flex:1 1 auto; min-width:0; padding:0 5px; letter-spacing:.05em; font-size:12px; } .netbar .netmenub{ flex:0 0 38px; }
+  .netsub{ display:none; } #net{ grid-template-rows:auto auto 1fr; }
+  .netcommsb.new{ border-color:#f2c14e; color:#f2c14e; animation:netcpulse 1.6s ease-in-out infinite; } .netcommsb.on{ border-color:#8cdcff; color:#8cdcff; animation:none; } }
+@keyframes netcpulse{ 50%{ background:#2a2210; } }
 @media (min-aspect-ratio: 5/4){ #net{ grid-template-columns: 1fr minmax(340px, 34%); grid-template-rows:auto auto 1fr; } .nethead, .netbar{ grid-column:1 / 3; } .netcam{ border-bottom:0; border-right:1px solid #b08a3a55; }
   .netsub{ display:none; } .netside{ position:static; height:auto; transform:none; border-top:0; grid-column:2; grid-row:3; min-height:0; } .netx{ display:none; } }
 #netbody{ overflow-y:auto; padding:8px 10px max(12px, env(safe-area-inset-bottom)); flex:1; min-height:0; }
@@ -17109,6 +17119,7 @@ function openSettings(){
     body.appendChild(tog('space3d','Detailed 3D space (turn off if space is slow)'));
     body.appendChild(h('div',{class:'item row between'}, h('span',{},'Sharp space (turn off if flying stutters)'), h('button',{class:'sm '+(SETTINGS.sharp!==false?'b':''), onclick:()=>{ SETTINGS.sharp = SETTINGS.sharp===false; saveSettings(); UI.refresh(); }}, SETTINGS.sharp!==false?'On':'Off')));
     if (typeof NINE !== 'undefined' && NINE) body.appendChild(tog('sableOverhead','Sable from overhead (instead of first person)'));
+    if (typeof SAFE !== 'undefined') body.appendChild(h('div',{class:'note', style:'margin-top:10px;font-size:11px;opacity:.6;'}, 'Build '+(typeof BUILD!=='undefined'?BUILD:'?')+' · screen '+innerWidth+'×'+innerHeight+' · layer '+SAFE.layer+' · device '+screen.width+'×'+screen.height+' · safe '+Math.round(SAFE.t)+'/'+Math.round(SAFE.b)+' · gap '+SAFE.gap+' · '+(SAFE.app?'home-screen app':'browser')+(typeof LOWMEM!=='undefined'&&LOWMEM?' · phone skies':'')));
     if (typeof NINE !== 'undefined' && NINE) body.appendChild(h('div',{class:'note', style:'margin-top:10px;'}, 'Credits. Skies: Space Spheremaps (spacespheremaps.com). Nine\'s world: Appeal Foundry. Ships: Quaternius (CC0) and Viktor Hahn (CC BY 4.0, viktor.hahn@web.de). Colony buildings: Craftpix.net. Sable furniture: the Horror Game Starter Kit and the HighSchool Free pack. Space kit: Quaternius (CC0). Asteroids and rocks: Super Space Pack by tosic. Floating rock: made by Jack.'));
     { const opt = (v, l) => h('button',{class: (SETTINGS.gfx || 'new') === v ? 'on' : '', onclick:()=>{ SETTINGS.gfx = v; saveSettings(); if (typeof G3 !== 'undefined' && G3){ G3.tpl.clear(); for (const [e, o] of G3.objs) G3.scene.remove(o); G3.objs.clear(); G3.mats.clear(); } UI.refresh(); }}, l);
       body.appendChild(h('div',{class:'item row between'}, h('span',{},'Graphics'), h('div',{class:'seg'}, opt('new','New'), opt('hokusai','Woodblock'), opt('old','Previous')))); }
@@ -18815,15 +18826,16 @@ function measureSafe(){
   let p = document.getElementById('safeprobe');
   if (!p){ p = document.createElement('div'); p.id = 'safeprobe'; p.style.cssText = 'position:fixed;inset:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);box-sizing:border-box;z-index:-1'; document.body.appendChild(p); }
   const cs = getComputedStyle(p); SAFE.t = parseFloat(cs.paddingTop) || 0; SAFE.b = parseFloat(cs.paddingBottom) || 0; SAFE.l = parseFloat(cs.paddingLeft) || 0; SAFE.r = parseFloat(cs.paddingRight) || 0;
-  SAFE.gap = 0;
-  if (navigator.standalone){ const port = window.innerHeight >= window.innerWidth, full = port ? Math.max(screen.height, screen.width) : Math.min(screen.height, screen.width), hgt = p.getBoundingClientRect().height + SAFE.gap;
-    const g = Math.round(full - p.getBoundingClientRect().height); if (g > 0 && g <= 64) SAFE.gap = g; }
+  SAFE.gap = 0; SAFE.layer = Math.round(p.getBoundingClientRect().height);
+  const sa = !!navigator.standalone || (window.matchMedia && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches)); SAFE.app = sa;
+  if (sa){ const port = window.innerHeight >= window.innerWidth, full = port ? Math.max(screen.height, screen.width) : Math.min(screen.height, screen.width);
+    const g = Math.round(full - SAFE.layer); if (g > 0 && g <= 64) SAFE.gap = g; }
   document.documentElement.style.setProperty('--gapfix', SAFE.gap + 'px'); document.documentElement.classList.toggle('gapfix', SAFE.gap > 0);
 }
 function resize(){
   DPR = Math.min(window.devicePixelRatio||1, 1.75);
   measureSafe();
-  VW = window.innerWidth; VH = window.innerHeight + SAFE.gap;
+  VW = window.innerWidth; VH = SAFE.gap ? SAFE.layer + SAFE.gap : window.innerHeight;
   CV.width = Math.round(VW*DPR); CV.height = Math.round(VH*DPR);
   CV.style.width = VW+'px'; CV.style.height = VH+'px';
   INPUT.joyR = Math.max(50, Math.min(VW,VH)*0.13);
